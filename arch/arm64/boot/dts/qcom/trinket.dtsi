@@ -2681,6 +2681,7 @@
 #include "trinket-sde-pll.dtsi"
 #include "trinket-sde.dtsi"
 #include "msm-rdbg.dtsi"
+#include "goodix_fingerprint.dtsi"
 
 &pm6125_vadc {
 	pinctrl-names = "default";

@@ -370,7 +370,11 @@ ifeq ($(CONFIG_BUILD_ARM64_DT_OVERLAY),y)
 		trinket-iot-usbc-idp-overlay.dtbo \
 		trinketp-iot-usbc-idp-overlay.dtbo \
 		trinket-iot-dp-idp-overlay.dtbo \
-		trinketp-iot-dp-idp-overlay.dtbo
+		trinketp-iot-dp-idp-overlay.dtbo \
+		lenovo-p500-evt-overlay.dtbo \
+		lenovo-p500-dvt1-overlay.dtbo \
+		lenovo-p500-dvt2-overlay.dtbo \
+		lenovo-p500-pvt1-overlay.dtbo
 
 trinket-rumi-overlay.dtbo-base := trinket.dtb
 trinket-idp-overlay.dtbo-base := trinket.dtb
@@ -390,6 +394,10 @@ trinket-iot-usbc-idp-overlay.dtbo-base := trinket-iot.dtb
 trinketp-iot-usbc-idp-overlay.dtbo-base := trinketp-iot.dtb
 trinket-iot-dp-idp-overlay.dtbo-base := trinket-iot.dtb
 trinketp-iot-dp-idp-overlay.dtbo-base := trinketp-iot.dtb
+lenovo-p500-evt-overlay.dtbo-base := trinket.dtb
+lenovo-p500-dvt1-overlay.dtbo-base := trinket.dtb
+lenovo-p500-dvt2-overlay.dtbo-base := trinket.dtb
+lenovo-p500-pvt1-overlay.dtbo-base := trinket.dtb
 else
 dtb-$(CONFIG_ARCH_TRINKET)	+= trinket-rumi.dtb \
 	trinket-idp.dtb \

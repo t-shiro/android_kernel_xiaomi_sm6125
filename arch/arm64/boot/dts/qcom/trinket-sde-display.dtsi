@@ -15,6 +15,7 @@
 #include "dsi-panel-sim-video.dtsi"
 #include "dsi-panel-hx83112a-truly-singlemipi-fhd-video.dtsi"
 #include "dsi-panel-nt36672-truly-fhd-video.dtsi"
+#include "dsi-panel-hx82790-boe-fhd-video.dtsi"
 #include <dt-bindings/clock/mdss-14nm-pll-clk.h>
 
 &soc {

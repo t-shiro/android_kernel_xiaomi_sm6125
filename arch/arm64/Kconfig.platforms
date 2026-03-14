@@ -232,6 +232,14 @@ config ARCH_TRINKET
 	  This enables support for the TRINKET chipset. If you do not
 	  wish to build a kernel that runs on this chipset, say 'N' here.
 
+config MACH_LENOVO_D42A
+	bool "Enable Lenovo D-42A machine-specific workarounds"
+	depends on ARCH_TRINKET
+	default n
+	help
+	  Enables workarounds specific to the Lenovo D-42A (ELF-8605L) tablet,
+	  such as disabling WSA macro DAI links that are absent in the D-42A DTB.
+
 config ARCH_SDM429W
 	bool "Enable Support for Qualcomm Technologies Inc. SDM429W"
 	depends on ARCH_QCOM
