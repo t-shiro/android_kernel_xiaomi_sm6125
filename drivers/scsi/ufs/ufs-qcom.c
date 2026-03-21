@@ -12,6 +12,7 @@
  *
  */
 
+#include <linux/d42a_stage.h>
 #include <linux/time.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
@@ -1254,11 +1255,8 @@ static void ufs_qcom_dev_ref_clk_ctrl(struct ufs_qcom_host *host, bool enable)
 
 		writel_relaxed(temp, host->dev_ref_clk_ctrl_mmio);
 
-		/*
-		 * Make sure the write to ref_clk reaches the destination and
-		 * not stored in a Write Buffer (WB).
-		 */
-		readl(host->dev_ref_clk_ctrl_mmio);
+		/* ensure that ref_clk is enabled/disabled before we return */
+		wmb();
 
 		/*
 		 * If we call hibern8 exit after this, we need to make sure that
@@ -1461,7 +1459,7 @@ static void ufs_qcom_advertise_quirks(struct ufs_hba *hba)
 	 * device tree doesn't include the crypto registers.  There are likely
 	 * to be other issues that will need to be addressed too.
 	 */
-	//hba->quirks |= UFSHCD_QUIRK_BROKEN_CRYPTO;
+	hba->quirks |= UFSHCD_QUIRK_BROKEN_CRYPTO;
 }
 
 static void ufs_qcom_set_caps(struct ufs_hba *hba)
@@ -1957,7 +1955,7 @@ static void ufs_qcom_parse_lpm(struct ufs_qcom_host *host)
 {
 	struct device_node *node = host->hba->dev->of_node;
 
-	host->disable_lpm = of_property_read_bool(node, "qcom,disable-lpm");
+	host->disable_lpm = true;
 	if (host->disable_lpm)
 		pr_info("%s: will disable all LPM modes\n", __func__);
 }
@@ -2099,6 +2097,7 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 		dev_err(dev, "%s: PHY get failed %d\n", __func__, err);
 		goto out_variant_clear;
 	}
+	d42a_stage_write(D42A_STAGE_UFS_QCOM_PHY_READY);
 
 	err = ufs_qcom_pm_qos_init(host);
 	if (err)
@@ -2111,11 +2110,13 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 	 * Set the vendor specific ops needed for ICE.
 	 * Default implementation if the ops are not set.
 	 */
-	ufshcd_crypto_qti_set_vops(hba);
+	if (!(hba->quirks & UFSHCD_QUIRK_BROKEN_CRYPTO))
+		ufshcd_crypto_qti_set_vops(hba);
 
 	err = ufs_qcom_bus_register(host);
 	if (err)
 		goto out_variant_clear;
+	d42a_stage_write(D42A_STAGE_UFS_BUS_READY);
 
 	ufs_qcom_get_controller_revision(hba, &host->hw_ver.major,
 		&host->hw_ver.minor, &host->hw_ver.step);
@@ -2714,6 +2715,8 @@ static int ufs_qcom_probe(struct platform_device *pdev)
 	int err;
 	struct device *dev = &pdev->dev;
 	struct device_node *np = dev->of_node;
+
+	d42a_stage_write(D42A_STAGE_UFS_PROBE);
 
 	/*
 	 * On qcom platforms, bootdevice is the primary storage

@@ -2060,7 +2060,6 @@ static int __init rpm_smd_regulator_driver_init(void)
 
 	return platform_driver_register(&rpm_vreg_resource_driver);
 }
-
 static void __exit rpm_vreg_exit(void)
 {
 	platform_driver_unregister(&rpm_vreg_device_driver);

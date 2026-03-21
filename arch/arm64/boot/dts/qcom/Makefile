@@ -352,48 +352,51 @@ dtb-$(CONFIG_ARCH_SDMMAGPIE)	+= sdmmagpie-rumi.dtb \
 endif
 
 ifeq ($(CONFIG_BUILD_ARM64_DT_OVERLAY),y)
+# D-42A: DTBO compilation disabled — using prebuilt dtbo.img from stock firmware.
+# trinket-thermal-overlay.dtsi has &thermal_zones phandle that causes DTC syntax
+# errors when compiling overlays. Re-enable when switching to source-built DTBOs.
 	dtbo-$(CONFIG_ARCH_TRINKET) += \
-		trinket-rumi-overlay.dtbo \
-		trinket-idp-overlay.dtbo \
-		trinket-qrd-overlay.dtbo \
-		trinket-external-codec-idp-overlay.dtbo \
-		trinket-usbc-external-codec-idp-overlay.dtbo \
-		trinket-usbc-idp-overlay.dtbo \
-		trinket-dp-idp-overlay.dtbo \
-		trinket-facepay-overlay.dtbo \
-		trinket-iot-idp-overlay.dtbo \
-		trinketp-iot-idp-overlay.dtbo \
-		trinket-iot-external-codec-idp-overlay.dtbo \
-		trinketp-iot-external-codec-idp-overlay.dtbo \
-		trinket-iot-usbc-external-codec-idp-overlay.dtbo \
-		trinketp-iot-usbc-external-codec-idp-overlay.dtbo \
-		trinket-iot-usbc-idp-overlay.dtbo \
-		trinketp-iot-usbc-idp-overlay.dtbo \
-		trinket-iot-dp-idp-overlay.dtbo \
-		trinketp-iot-dp-idp-overlay.dtbo \
+#		trinket-rumi-overlay.dtbo \
+#		trinket-idp-overlay.dtbo \
+#		trinket-qrd-overlay.dtbo \
+#		trinket-external-codec-idp-overlay.dtbo \
+#		trinket-usbc-external-codec-idp-overlay.dtbo \
+#		trinket-usbc-idp-overlay.dtbo \
+#		trinket-dp-idp-overlay.dtbo \
+#		trinket-facepay-overlay.dtbo \
+#		trinket-iot-idp-overlay.dtbo \
+#		trinketp-iot-idp-overlay.dtbo \
+#		trinket-iot-external-codec-idp-overlay.dtbo \
+#		trinketp-iot-external-codec-idp-overlay.dtbo \
+#		trinket-iot-usbc-external-codec-idp-overlay.dtbo \
+#		trinketp-iot-usbc-external-codec-idp-overlay.dtbo \
+#		trinket-iot-usbc-idp-overlay.dtbo \
+#		trinketp-iot-usbc-idp-overlay.dtbo \
+#		trinket-iot-dp-idp-overlay.dtbo \
+#		trinketp-iot-dp-idp-overlay.dtbo \
 		lenovo-p500-evt-overlay.dtbo \
 		lenovo-p500-dvt1-overlay.dtbo \
 		lenovo-p500-dvt2-overlay.dtbo \
 		lenovo-p500-pvt1-overlay.dtbo
-
-trinket-rumi-overlay.dtbo-base := trinket.dtb
-trinket-idp-overlay.dtbo-base := trinket.dtb
-trinket-qrd-overlay.dtbo-base := trinket.dtb
-trinket-external-codec-idp-overlay.dtbo-base := trinket.dtb
-trinket-usbc-external-codec-idp-overlay.dtbo-base := trinket.dtb
-trinket-usbc-idp-overlay.dtbo-base := trinket.dtb
-trinket-dp-idp-overlay.dtbo-base := trinket.dtb
-trinket-facepay-overlay.dtbo-base := trinket-iot.dtb
-trinket-iot-idp-overlay.dtbo-base := trinket-iot.dtb
-trinketp-iot-idp-overlay.dtbo-base := trinketp-iot.dtb
-trinket-iot-external-codec-idp-overlay.dtbo-base := trinket-iot.dtb
-trinketp-iot-external-codec-idp-overlay.dtbo-base := trinketp-iot.dtb
-trinket-iot-usbc-external-codec-idp-overlay.dtbo-base := trinket-iot.dtb
-trinketp-iot-usbc-external-codec-idp-overlay.dtbo-base := trinketp-iot.dtb
-trinket-iot-usbc-idp-overlay.dtbo-base := trinket-iot.dtb
-trinketp-iot-usbc-idp-overlay.dtbo-base := trinketp-iot.dtb
-trinket-iot-dp-idp-overlay.dtbo-base := trinket-iot.dtb
-trinketp-iot-dp-idp-overlay.dtbo-base := trinketp-iot.dtb
+#
+#trinket-rumi-overlay.dtbo-base := trinket.dtb
+#trinket-idp-overlay.dtbo-base := trinket.dtb
+#trinket-qrd-overlay.dtbo-base := trinket.dtb
+#trinket-external-codec-idp-overlay.dtbo-base := trinket.dtb
+#trinket-usbc-external-codec-idp-overlay.dtbo-base := trinket.dtb
+#trinket-usbc-idp-overlay.dtbo-base := trinket.dtb
+#trinket-dp-idp-overlay.dtbo-base := trinket.dtb
+#trinket-facepay-overlay.dtbo-base := trinket-iot.dtb
+#trinket-iot-idp-overlay.dtbo-base := trinket-iot.dtb
+#trinketp-iot-idp-overlay.dtbo-base := trinketp-iot.dtb
+#trinket-iot-external-codec-idp-overlay.dtbo-base := trinket-iot.dtb
+#trinketp-iot-external-codec-idp-overlay.dtbo-base := trinketp-iot.dtb
+#trinket-iot-usbc-external-codec-idp-overlay.dtbo-base := trinket-iot.dtb
+#trinketp-iot-usbc-external-codec-idp-overlay.dtbo-base := trinketp-iot.dtb
+#trinket-iot-usbc-idp-overlay.dtbo-base := trinket-iot.dtb
+#trinketp-iot-usbc-idp-overlay.dtbo-base := trinketp-iot.dtb
+#trinket-iot-dp-idp-overlay.dtbo-base := trinket-iot.dtb
+#trinketp-iot-dp-idp-overlay.dtbo-base := trinketp-iot.dtb
 lenovo-p500-evt-overlay.dtbo-base := trinket.dtb
 lenovo-p500-dvt1-overlay.dtbo-base := trinket.dtb
 lenovo-p500-dvt2-overlay.dtbo-base := trinket.dtb
@@ -602,6 +605,9 @@ endif # CONFIG_MACH_XIAOMI
 
 ifeq ($(CONFIG_ARM64),y)
 always		:= $(dtb-y)
+ifeq ($(CONFIG_BUILD_ARM64_DT_OVERLAY),y)
+always		+= $(dtbo-y)
+endif
 subdir-y	:= $(dts-dirs)
 else
 targets += dtbs

@@ -11,6 +11,7 @@
  * GNU General Public License for more details.
  */
 
+#include <linux/d42a_stage.h>
 #include <linux/module.h>
 #include <linux/delay.h>
 #include <linux/err.h>
@@ -1641,6 +1642,8 @@ static int qcom_spmi_regulator_probe(struct platform_device *pdev)
 	int ret;
 	struct list_head *vreg_list;
 
+	d42a_stage_write(D42A_STAGE_SPMI_VREG_PROBE);
+
 	vreg_list = devm_kzalloc(dev, sizeof(*vreg_list), GFP_KERNEL);
 	if (!vreg_list)
 		return -ENOMEM;
@@ -1698,6 +1701,7 @@ static int qcom_spmi_regulator_probe(struct platform_device *pdev)
 		list_add(&vreg->node, vreg_list);
 	}
 
+	d42a_stage_write(D42A_STAGE_SPMI_VREG_READY);
 	return 0;
 
 err:

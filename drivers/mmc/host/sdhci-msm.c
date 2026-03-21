@@ -39,6 +39,8 @@
 #include <linux/iopoll.h>
 #include <linux/msm-bus.h>
 #include <linux/pm_runtime.h>
+/* gongchuan0409 add card slot info for factory mode */
+#include <linux/device.h>
 #include <trace/events/mmc.h>
 
 #include "sdhci-msm.h"
@@ -1202,7 +1204,7 @@ static void sdhci_msm_set_mmc_drv_type(struct sdhci_host *host, u32 opcode,
 int sdhci_msm_execute_tuning(struct sdhci_host *host, u32 opcode)
 {
 	unsigned long flags;
-	int tuning_seq_cnt = 10;
+	int tuning_seq_cnt = 3;
 	u8 phase, *data_buf, tuned_phases[NUM_TUNING_PHASES], tuned_phase_cnt;
 	const u32 *tuning_block_pattern = tuning_block_64;
 	int size = sizeof(tuning_block_64); /* Tuning pattern size in bytes */
@@ -1404,22 +1406,6 @@ retry:
 		sdhci_msm_set_mmc_drv_type(host, opcode, 0);
 
 	if (tuned_phase_cnt) {
-		if (tuned_phase_cnt == ARRAY_SIZE(tuned_phases)) {
-			/*
-			 * All phases valid is _almost_ as bad as no phases
-			 * valid.  Probably all phases are not really reliable
-			 * but we didn't detect where the unreliable place is.
-			 * That means we'll essentially be guessing and hoping
-			 * we get a good phase.  Better to try a few times.
-			 */
-			dev_dbg(mmc_dev(mmc), "%s: All phases valid; try again\n",
-				mmc_hostname(mmc));
-			if (--tuning_seq_cnt) {
-				tuned_phase_cnt = 0;
-				goto retry;
-			}
-		}
-
 		rc = msm_find_most_appropriate_phase(host, tuned_phases,
 							tuned_phase_cnt);
 		if (rc < 0)
@@ -4705,6 +4691,44 @@ static bool sdhci_msm_is_bootdevice(struct device *dev)
 	return true;
 }
 
+/* add gongchuan0409  card slot info for factory mode    start  */
+static struct kobject *card_slot_device;
+static struct sdhci_host *card_host;
+static ssize_t card_slot_status_show(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	return snprintf(buf, PAGE_SIZE, "%d\n",
+		mmc_gpio_get_cd(card_host->mmc));
+}
+
+static DEVICE_ATTR(card_slot_status, 0444,
+					card_slot_status_show, NULL);
+
+int32_t card_slot_init_device_name(void)
+{
+	int32_t error = 0;
+
+	if (card_slot_device != NULL) {
+		pr_err("card_slot already created\n");
+		return 0;
+	}
+	card_slot_device = kobject_create_and_add("card_slot", NULL);
+	if (card_slot_device == NULL) {
+		pr_debug("%s: card_slot register failed\n", __func__);
+		error = -ENOMEM;
+		return error;
+	}
+	error = sysfs_create_file(card_slot_device,
+		&dev_attr_card_slot_status.attr);
+	if (error) {
+		pr_debug("%s: card_slot_status_create_file failed\n", __func__);
+		kobject_del(card_slot_device);
+	}
+
+	return 0;
+}
+/* add gongchuan0409  card slot info for factory mode     end  */
+
 static int sdhci_msm_probe(struct platform_device *pdev)
 {
 	const struct sdhci_msm_offset *msm_host_offset;
@@ -5189,8 +5213,11 @@ static int sdhci_msm_probe(struct platform_device *pdev)
 		ret = device_create_file(&pdev->dev, &msm_host->polling);
 		if (ret)
 			goto remove_max_bus_bw_file;
+	} else {
+	/* gongchuan0409 add card slot info for factory mode */
+		card_host = dev_get_drvdata(&pdev->dev);
+		card_slot_init_device_name();
 	}
-
 	msm_host->auto_cmd21_attr.show = show_auto_cmd21;
 	msm_host->auto_cmd21_attr.store = store_auto_cmd21;
 	sysfs_attr_init(&msm_host->auto_cmd21_attr.attr);

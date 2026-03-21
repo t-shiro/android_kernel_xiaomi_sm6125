@@ -628,3 +628,11 @@ config OKL4_LINK_SHBUF
 	      transport. This driver presents the link to Linux as a character device
 	      which can be written to or read from to access the shared memory. An ioctl
 	      on the device is used to send a virtual interrupt to the partner cell.
+
+config D42A_STAGE_MARKER
+	bool "Lenovo D42A early boot stage marker"
+	depends on ARCH_QCOM
+	default n
+	help
+	  Write early boot progress markers to a fixed DRAM address so the
+	  recovery kernel can inspect where the uplifted kernel stopped.

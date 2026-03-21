@@ -1,0 +1,89 @@
+&qupv3_se3_i2c {
+	status = "okay";
+	fs16xx@35 {
+		compatible = "foursemi,fs16xx";
+		reg = <0x35>;
+		fsm,position = "LBTM"; // left buttom
+		//vddcore-supply = <&pm8953_l6>; // 1V8 supplied by LDO
+		status = "okay";
+	};
+
+	fs16xx@34 {
+		compatible = "foursemi,fs16xx";
+		reg = <0x34>;
+		fsm,position = "RBTM"; // right buttom
+		//vddcore-supply = <&pm8953_l6>; // 1V8 supplied by LDO
+		status = "okay";
+	};
+
+	es7243e@10 {
+		compatible = "MicArray_0";
+		reg = <0x10>;
+		es,ldo-vddd = <&tlmm 128 0x0>;
+		es,ldo-vddp = <&tlmm 73 0x0>;
+		pinctrl-names = "adc_driver_ldo_default", "adc_driver_pwr_en_default";
+		pinctrl-0 = <&adc_driver_ldo_default>;
+		pinctrl-1 = <&adc_driver_pwr_en_default>;
+		status = "okay";
+	};
+};
+
+&tlmm {
+	/* GPIO_14 : SPK_AMP_I2C_SDA */
+	sm_gpio_14: sm_gpio_14 {
+		mux {
+			pins = "gpio14";
+			function = "qup03";
+		};
+
+		config {
+			pins = "gpio14";
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+
+	/* GPIO_14 : SPK_AMP_I2C_SDA (Suspend) */
+	sm_gpio_14_suspend: sm_gpio_14_suspend {
+		mux {
+			pins = "gpio14";
+			function = "gpio";
+		};
+
+		config {
+			pins = "gpio14";
+			drive-strength = <2>;
+			input-enable;
+			bias-disable;
+		};
+	};
+
+	/* GPIO_15 : SPK_AMP_I2C_SCL */
+	sm_gpio_15: sm_gpio_15 {
+		mux {
+			pins = "gpio15";
+			function = "qup03";
+		};
+
+		config {
+			pins = "gpio15";
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+
+	/* GPIO_15 : SPK_AMP_I2C_SCL (Suspend) */
+	sm_gpio_15_suspend: sm_gpio_15_suspend {
+		mux {
+			pins = "gpio15";
+			function = "gpio";
+		};
+
+		config {
+			pins = "gpio15";
+			drive-strength = <2>;
+			input-enable;
+			bias-disable;
+		};
+	};
+};

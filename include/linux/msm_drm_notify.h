@@ -20,7 +20,7 @@
 /* A hardware display blank early change occurred */
 #define MSM_DRM_EARLY_EVENT_BLANK		0x02
 
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 #define DRM_EARLY_EVENT_BLANK   0x01
 #define DRM_EVENT_BLANK         0x02
 #endif
@@ -38,7 +38,7 @@ enum {
 	MSM_DRM_BLANK_POWERDOWN,
 };
 
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 enum {
 	DRM_BLANK_UNBLANK = 0,
 	DRM_BLANK_LP1,
@@ -62,7 +62,7 @@ struct msm_drm_notifier {
 	void *data;
 };
 
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 struct drm_notify_data {
 	bool is_primary;
 	void *data;
@@ -74,7 +74,7 @@ int msm_drm_unregister_client(struct notifier_block *nb);
 #ifdef CONFIG_MACH_XIAOMI_F9S
 int msm_drm_notifier_call_chain(unsigned long val, void *v);
 #endif
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 int drm_register_client(struct notifier_block *nb);
 int drm_unregister_client(struct notifier_block *nb);
 int drm_notifier_call_chain(unsigned long val, void *v);

@@ -24,6 +24,35 @@
 		interrupt-parent = <&wakegpio>;
 		#interrupt-cells = <2>;
 
+		p500_tlmm_gpio_key {
+			label = "p500_tlmm_gpio_key";
+			p500_gpio_key_active: p500_gpio_key_active {
+				mux {
+					pins = "gpio124";
+					function = "gpio";
+				};
+				config {
+					pins = "gpio124";
+					drive-strength = <2>;
+					bias-pull-up;
+					input-enable;
+				};
+			};
+
+			p500_gpio_key_suspend: p500_gpio_key_suspend {
+				mux {
+					pins = "gpio124";
+					function = "gpio";
+				};
+				config {
+					pins = "gpio124";
+					drive-strength = <2>;
+					bias-pull-up;
+					input-enable;
+				};
+			};
+		};
+
 		/* QUPv3_0 SE mappings */
 		/* SE 0 pin mappings */
 		qupv3_se0_i2c_pins: qupv3_se0_i2c_pins {
@@ -461,47 +490,6 @@
 			};
 		};
 
-		qupv3_se6_4uart_pins: qupv3_se6_4uart_pins {
-			qupv3_se6_ctsrx: qupv3_se6_ctsrx {
-				mux {
-					pins = "gpio30", "gpio33";
-					function = "qup11";
-				};
-
-				config {
-					pins = "gpio30", "gpio33";
-					drive-strength = <2>;
-					bias-no-pull;
-				};
-			};
-
-			qupv3_se6_rts: qupv3_se6_rts {
-				mux {
-					pins = "gpio31";
-					function = "qup11";
-				};
-
-				config {
-					pins = "gpio31";
-					drive-strength = <2>;
-					bias-pull-down;
-				};
-			};
-
-			qupv3_se6_tx: qupv3_se6_tx {
-				mux {
-					pins = "gpio32";
-					function = "qup11";
-				};
-
-				config {
-					pins = "gpio32";
-					drive-strength = <2>;
-					bias-pull-up;
-				};
-			};
-		};
-
 		qupv3_se9_4uart_pins: qupv3_se9_4uart_pins {
 			qupv3_se9_ctsrx: qupv3_se9_ctsrx {
 				mux {
@@ -581,14 +569,14 @@
 		qupv3_se2_spi_pins: qupv3_se2_spi_pins {
 			qupv3_se2_spi_active: qupv3_se2_spi_active {
 				mux {
-					pins = "gpio6", "gpio7", "gpio8",
-								"gpio9";
+					//pins = "gpio6", "gpio7", "gpio8",
+						//		"gpio9";
 					function = "qup02";
 				};
 
 				config {
-					pins = "gpio6", "gpio7", "gpio8",
-								"gpio9";
+					//pins = "gpio6", "gpio7", "gpio8",
+						//		"gpio9";
 					drive-strength = <6>;
 					bias-disable;
 				};
@@ -596,14 +584,14 @@
 
 			qupv3_se2_spi_sleep: qupv3_se2_spi_sleep {
 				mux {
-					pins = "gpio6", "gpio7", "gpio8",
-								"gpio9";
+					//pins = "gpio6", "gpio7", "gpio8",
+						//		"gpio9";
 					function = "gpio";
 				};
 
 				configs {
-					pins = "gpio6", "gpio7", "gpio8",
-								"gpio9";
+					//pins = "gpio6", "gpio7", "gpio8",
+						//		"gpio9";
 					drive-strength = <6>;
 					bias-disable;
 				};
@@ -758,92 +746,6 @@
 			};
 		};
 
-		wsa_swr_clk_pin {
-			wsa_swr_clk_sleep: wsa_swr_clk_sleep {
-				mux {
-					pins = "gpio18";
-					function = "WSA_CLK";
-				};
-
-				config {
-					pins = "gpio18";
-					drive-strength = <2>;
-					bias-bus-hold;
-				};
-			};
-
-			wsa_swr_clk_active: wsa_swr_clk_active {
-				mux {
-					pins = "gpio18";
-					function = "WSA_CLK";
-				};
-
-				config {
-					pins = "gpio18";
-					drive-strength = <2>;
-					bias-bus-hold;
-				};
-			};
-		};
-
-		wsa_swr_data_pin {
-			wsa_swr_data_sleep: wsa_swr_data_sleep {
-				mux {
-					pins = "gpio19";
-					function = "WSA_DATA";
-				};
-
-				config {
-					pins = "gpio19";
-					drive-strength = <4>;
-					bias-bus-hold;
-				};
-			};
-
-			wsa_swr_data_active: wsa_swr_data_active {
-				mux {
-					pins = "gpio19";
-					function = "WSA_DATA";
-				};
-
-				config {
-					pins = "gpio19";
-					drive-strength = <4>;
-					bias-bus-hold;
-				};
-			};
-		};
-
-		/* WSA speaker reset pins */
-		spkr_1_sd_n {
-			spkr_1_sd_n_sleep: spkr_1_sd_n_sleep {
-				mux {
-					pins = "gpio20";
-					function = "gpio";
-				};
-
-				config {
-					pins = "gpio20";
-					drive-strength = <2>;   /* 2 mA */
-					bias-pull-down;
-					input-enable;
-				};
-			};
-
-			spkr_1_sd_n_active: spkr_1_sd_n_active {
-				mux {
-					pins = "gpio20";
-					function = "gpio";
-				};
-
-				config {
-					pins = "gpio20";
-					drive-strength = <16>;   /* 16 mA */
-					bias-disable;
-					output-high;
-				};
-			};
-		};
 
 		wcd9xxx_intr {
 			wcd_intr_default: wcd_intr_default{
@@ -1058,12 +960,12 @@
 
 		cdc_dmic23_clk_active: dmic23_clk_active {
 			mux {
-				pins = "gpio127";
+				//pins = "gpio127";
 				function = "DMIC1_CLK";
 			};
 
 			config {
-				pins = "gpio127";
+				//pins = "gpio127";
 				drive-strength = <8>;
 				output-high;
 			};
@@ -1071,12 +973,12 @@
 
 		cdc_dmic23_clk_sleep: dmic23_clk_sleep {
 			mux {
-				pins = "gpio127";
+				//pins = "gpio127";
 				function = "DMIC1_CLK";
 			};
 
 			config {
-				pins = "gpio127";
+				//pins = "gpio127";
 				drive-strength = <2>;
 				bias-disable;
 				output-low;
@@ -1268,33 +1170,21 @@
 			};
 		};
 
-		pmx_sde_te {
-			sde_te_active: sde_te_active {
-				mux {
-					pins = "gpio89";
-					function = "mdp_vsync";
-				};
+                dsp_ldo {
+                        dsp_ldo_active: dsp_ldo_active {
+                                mux {
+                                        pins = "gpio89";
+                                        function = "gpio";
+                                };
 
-				config {
-					pins = "gpio89";
-					drive-strength = <2>;   /* 2 mA */
-					bias-pull-down;         /* PULL DOWN */
-				};
-			};
+                                config {
+                                        pins = "gpio89";
+                                        drive-strength = <8>;   /* 8 mA */
+                                        bias-pull-up;         /* PULL UP */
+                                };
+                        };
 
-			sde_te_suspend: sde_te_suspend {
-				mux {
-					pins = "gpio89";
-					function = "mdp_vsync";
-				};
-
-				config {
-					pins = "gpio89";
-					drive-strength = <2>;   /* 2 mA */
-					bias-pull-down;         /* PULL DOWN */
-				};
-			};
-		};
+                };
 
 		sde_dp_usbplug_cc_active: sde_dp_usbplug_cc_active {
 			mux {
@@ -1567,12 +1457,12 @@
 		pmx_ts_reset_active {
 			ts_reset_active: ts_reset_active {
 				mux {
-					pins = "gpio87";
+					pins = "gpio123";
 					function = "gpio";
 				};
 
 				config {
-					pins = "gpio87";
+					pins = "gpio123";
 					drive-strength = <8>;
 					bias-pull-up;
 				};
@@ -1582,14 +1472,44 @@
 		pmx_ts_reset_suspend {
 			ts_reset_suspend: ts_reset_suspend {
 				mux {
-					pins = "gpio87";
+					pins = "gpio123";
 					function = "gpio";
 				};
 
 				config {
-					pins = "gpio87";
+					pins = "gpio123";
 					drive-strength = <2>;
-					bias-pull-down;
+					bias-pull-up;
+				};
+			};
+		};
+
+		pmx_ts_en_active {
+			ts_en_active: ts_en_active {
+				mux {
+					pins = "gpio70";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio70";
+					drive-strength = <8>;
+					bias-pull-up;
+				};
+			};
+		};
+
+		pmx_ts_en_suspend {
+			ts_en_suspend: ts_en_suspend {
+				mux {
+					pins = "gpio70";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio70";
+					drive-strength = <2>;
+					bias-disable; /* No PULL */
 				};
 			};
 		};
@@ -1597,12 +1517,12 @@
 		pmx_ts_release {
 			ts_release: ts_release {
 				mux {
-					pins = "gpio88", "gpio87";
+					pins = "gpio88", "gpio123", "gpio70";
 					function = "gpio";
 				};
 
 				config {
-					pins = "gpio88", "gpio87";
+					pins = "gpio88", "gpio123", "gpio70";
 					drive-strength = <2>;
 					bias-pull-down;
 				};
@@ -1674,7 +1594,7 @@
 			config {
 				pins = "gpio34";
 				bias-disable; /* No PULL */
-				drive-strength = <8>; /* 2 MA */
+				drive-strength = <2>; /* 2 MA */
 			};
 		};
 
@@ -1688,7 +1608,7 @@
 			config {
 				pins = "gpio34";
 				bias-pull-down; /* PULL DOWN */
-				drive-strength = <8>; /* 2 MA */
+				drive-strength = <2>; /* 2 MA */
 			};
 		};
 
@@ -1715,64 +1635,6 @@
 
 			config {
 				pins = "gpio48";
-				bias-pull-down; /* PULL DOWN */
-				drive-strength = <2>; /* 2 MA */
-				output-low;
-			};
-		};
-
-		cam_sensor_custom1_active: cam_sensor_custom1_active {
-			/* CUSTOM1 */
-			mux {
-				pins = "gpio44";
-				function = "gpio";
-			};
-
-			config {
-				pins = "gpio44";
-				bias-disable; /* No PULL */
-				drive-strength = <2>; /* 2 MA */
-			};
-		};
-
-		cam_sensor_custom1_suspend: cam_sensor_custom1_suspend {
-			/* CUSTOM1 */
-			mux {
-				pins = "gpio44";
-				function = "gpio";
-			};
-
-			config {
-				pins = "gpio44";
-				bias-pull-down; /* PULL DOWN */
-				drive-strength = <2>; /* 2 MA */
-				output-low;
-			};
-		};
-
-		cam_sensor_custom2_active: cam_sensor_custom2_active {
-			/* CUSTOM2 */
-			mux {
-				pins = "gpio47";
-				function = "gpio";
-			};
-
-			config {
-				pins = "gpio47";
-				bias-disable; /* No PULL */
-				drive-strength = <2>; /* 2 MA */
-			};
-		};
-
-		cam_sensor_custom2_suspend: cam_sensor_custom2_suspend {
-			/* CUSTOM2 */
-			mux {
-				pins = "gpio47";
-				function = "gpio";
-			};
-
-			config {
-				pins = "gpio47";
 				bias-pull-down; /* PULL DOWN */
 				drive-strength = <2>; /* 2 MA */
 				output-low;
@@ -1807,6 +1669,76 @@
 				output-low;
 			};
 		};
+        //cxc add
+        camera_vana_en_default: camera_vana_en_default {
+            mux {
+                pins = "gpio41";
+                function = "gpio";
+            };
+
+            config {
+                pins = "gpio41";
+                bias-pull-up;
+                drive-strength = <2>;
+                output-high;
+            };
+        };
+
+        camera_vdig_en_default: camera_vdig_en_default {
+            mux {
+                pins = "gpio119";
+                function = "gpio";
+           };
+
+            config {
+                pins = "gpio119";
+                bias-pull-up;
+                drive-strength = <2>;
+                output-high;
+            };
+        };
+
+        camera_vaf_en_default: camera_vaf_en_default {
+            mux {
+                pins = "gpio86";
+                function = "gpio";
+            };
+
+            config {
+                pins = "gpio86";
+                bias-pull-up;
+                drive-strength = <2>;
+                output-high;
+            };
+        };
+
+        camera_front_vana_en_default: camera_front_vana_en_default {
+            mux {
+                pins = "gpio131";
+                function = "gpio";
+            };
+
+            config {
+                pins = "gpio131";
+                bias-pull-up;
+                drive-strength = <2>;
+                output-high;
+            };
+        };
+
+        camera_front_vdig_en_default: camera_front_vdig_en_default {
+            mux {
+                pins = "gpio49";
+                function = "gpio";
+           };
+
+            config {
+                pins = "gpio49";
+                bias-pull-up;
+                drive-strength = <2>;
+                output-high;
+            };
+        };
 
 		cam_sensor_rear2_active: cam_sensor_rear2_active {
 			/* RESET */
@@ -1893,6 +1825,99 @@
 			};
 		};
 
+		le_switch: le_switch {
+			le_sw_usb_en_low: le_sw_usb_en_low {
+				mux {
+					pins = "gpio117";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio117";
+					bias-pull-up;
+					drive-strength = <2>; /* 2 MA */
+					output-low;
+				};
+			};
+			le_sw_usb_en_high: le_sw_usb_en_high {
+				mux {
+					pins = "gpio117";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio117";
+					bias-pull-up;
+					drive-strength = <2>; /* 2 MA */
+					output-high;
+				};
+			};
+			le_sw_otg_enable: le_sw_otg_enable {
+				mux {
+					pins = "gpio125";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio125";
+					bias-pull-up;
+					drive-strength = <2>; /* 2 MA */
+					output-high;
+				};
+			};
+			le_sw_otg_disable: le_sw_otg_disable {
+				mux {
+					pins = "gpio125";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio125";
+					bias-pull-up;
+					drive-strength = <2>; /* 2 MA */
+					output-low;
+				};
+			};
+			le_sw_pogo_en_low: le_sw_pogo_en_low {
+				mux {
+					pins = "gpio94";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio94";
+					bias-pull-up;
+					drive-strength = <2>; /* 2 MA */
+					output-low;
+				};
+			};
+			le_sw_pogo_en_high: le_sw_pogo_en_high {
+				mux {
+					pins = "gpio94";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio94";
+					bias-pull-up;
+					drive-strength = <2>; /* 2 MA */
+					output-high;
+				};
+			};
+			le_sw_int_default: le_sw_int_default {
+				mux {
+					pins = "gpio95", "gpio97";
+					function = "gpio";
+				};
+				config {
+					pins = "gpio95", "gpio97";
+					drive-strength = <2>; /* 2 MA */
+					bias-disable;
+					input-enable;
+				};
+			};
+		};
+
 		fpc_reset_int: fpc_reset_int {
 			fpc_reset_low: reset_low {
 				mux {
@@ -1930,6 +1955,216 @@
 					drive-strength = <2>;
 					bias-pull-down;
 					input-enable;
+				};
+			};
+		};
+
+		adc_ldo {
+			adc_driver_ldo_default: adc_driver_ldo_default {
+				mux {
+					pins = "gpio73";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio73";
+					driver-strength = <2>;
+					bias-pull-up;
+				};
+			};
+			adc_driver_pwr_en_default: adc_driver_pwr_en_default {
+				mux {
+					pins = "gpio128";
+					function = "gpio";
+				};
+
+				config {
+					pins = "gpio128";
+					driver-strength = <2>;
+					bias-pull-up;
+				};
+			};
+		};
+
+		rt1711_int {
+			rt1711_int_default: int_default {
+				mux {
+					pins = "gpio132";
+					function = "gpio";
+				};
+				config {
+					pins = "gpio132";
+					drive-strength = <2>;
+					bias-disable;
+					input-enable;
+				};
+			};
+		};
+
+		pri_i2s_sck_ws {
+			pri_i2s_sck_sleep: pri_i2s_sck_sleep {
+				mux {
+					pins = "gpio113";
+					function = "pri_mi2s";
+				};
+
+					config {
+					pins = "gpio113";
+					drive-strength = <2>;
+				};
+			};
+
+			pri_i2s_sck_active: pri_i2s_sck_active {
+				mux {
+					pins = "gpio113";
+					function = "pri_mi2s";
+				};
+
+				config {
+					pins = "gpio113";
+					drive-strength = <8>;
+					bias-disable;
+					output-low;
+				};
+			};
+
+			pri_i2s_ws_sleep: pri_i2s_ws_sleep {
+				mux {
+					pins = "gpio114";
+					function = "pri_mi2s_ws";
+				};
+
+				config {
+					pins = "gpio114";
+					drive-strength = <2>;
+				};
+			};
+
+			pri_i2s_ws_active: pri_i2s_ws_active {
+				mux {
+					pins = "gpio114";
+					function = "pri_mi2s_ws";
+				};
+
+				config {
+					pins = "gpio114";
+					drive-strength = <8>;
+					bias-disable;
+					output-low;
+				};
+			};
+		};
+
+		pri_i2s_data0 {
+			pri_i2s_data0_sleep: pri_i2s_data0_sleep {
+				mux {
+					pins = "gpio115";
+					function = "pri_mi2s";
+				};
+
+				config {
+					pins = "gpio115";
+					drive-strength = <2>;
+				};
+		};
+
+			pri_i2s_data0_active: pri_i2s_data0_active {
+				mux {
+					pins = "gpio115";
+					function = "pri_mi2s";
+				};
+
+				config {
+					pins = "gpio115";
+					drive-strength = <8>;
+					bias-disable;
+					output-low;
+				};
+			};
+		};
+
+		pri_i2s_data1 {
+			pri_i2s_data1_sleep: pri_i2s_data1_sleep {
+				mux {
+					pins = "gpio116";
+					function = "pri_mi2s";
+				};
+
+				config {
+					pins = "gpio116";
+					drive-strength = <2>;
+				};
+			};
+
+			pri_i2s_data1_active: pri_i2s_data1_active {
+				mux {
+					pins = "gpio116";
+					function = "pri_mi2s";
+				};
+
+				config {
+					pins = "gpio116";
+					drive-strength = <8>;
+					bias-disable;
+					input-enable;
+				};
+			};
+		};
+
+		ter_i2s_sck_ws {
+			ter_i2s_sck_sleep: ter_i2s_sck_sleep {
+				mux {
+					pins = "gpio18", "gpio19";
+					function = "ter_mi2s";
+				};
+
+				config {
+					pins = "gpio18", "gpio19";
+					drive-strength = <2>;   /* 2 mA */
+					bias-disable;
+				};
+			};
+
+			ter_i2s_sck_active: ter_i2s_sck_active {
+				mux {
+					pins = "gpio18", "gpio19";
+					function = "ter_mi2s";
+				};
+
+				config {
+					pins = "gpio18", "gpio19";
+					drive-strength = <8>;   /* 8 mA */
+					input-enable;
+					bias-disable;
+				};
+			};
+		};
+
+		ter_i2s_data1 {
+			ter_i2s_data1_sleep: ter_i2s_data1_sleep {
+				mux {
+					pins = "gpio21";
+					function = "ter_mi2s";
+				};
+
+				config {
+					pins = "gpio21";
+					drive-strength = <2>;   /* 2 mA */
+					bias-disable;
+				};
+			};
+
+			ter_i2s_data1_active: ter_i2s_data1_active {
+				mux {
+					pins = "gpio21";
+					function = "ter_mi2s";
+				};
+
+				config {
+					pins = "gpio21";
+					drive-strength = <8>;   /* 8 mA */
+					input-enable;
+					bias-disable;
 				};
 			};
 		};

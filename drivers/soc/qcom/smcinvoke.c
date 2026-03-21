@@ -2,7 +2,7 @@
  * SMC Invoke driver
  *
  * Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 2 and
  * only version 2 as published by the Free Software Foundation.
@@ -563,7 +563,7 @@ static struct smcinvoke_cb_txn *find_cbtxn_locked(
 }
 
 /*
- * smci_size_add saturates at SIZE_MAX. If integer overflow is detected,
+ * size_add saturates at SIZE_MAX. If integer overflow is detected,
  * this function would return SIZE_MAX otherwise normal a+b is returned.
  */
 static inline size_t smci_size_add(size_t a, size_t b)
@@ -572,7 +572,7 @@ static inline size_t smci_size_add(size_t a, size_t b)
 }
 
 /*
- * smci_pad_size is used along with smci_size_align to define a buffer overflow
+ * pad_size is used along with size_align to define a buffer overflow
  * protected version of ALIGN
  */
 static inline size_t smci_pad_size(size_t a, size_t b)
@@ -581,7 +581,7 @@ static inline size_t smci_pad_size(size_t a, size_t b)
 }
 
 /*
- * smci_size_align saturates at SIZE_MAX. If integer overflow is detected, this
+ * size_align saturates at SIZE_MAX. If integer overflow is detected, this
  * function would return SIZE_MAX otherwise next aligned size is returned.
  */
 static inline size_t smci_size_align(size_t a, size_t b)
@@ -595,13 +595,15 @@ static uint16_t get_server_id(int cb_server_fd)
 	struct smcinvoke_file_data *svr_cxt = NULL;
 	struct file *tmp_filp = fget(cb_server_fd);
 
-	if (!tmp_filp || !FILE_IS_REMOTE_OBJ(tmp_filp))
+	if (!tmp_filp)
 		return server_id;
 
 	svr_cxt = tmp_filp->private_data;
 	if (svr_cxt && svr_cxt->context_type ==  SMCINVOKE_OBJ_TYPE_SERVER)
 		server_id = svr_cxt->server_id;
-	fput(tmp_filp);
+
+	if (tmp_filp)
+		fput(tmp_filp);
 
 	return server_id;
 }
@@ -1212,8 +1214,8 @@ static size_t compute_in_msg_size(const struct smcinvoke_cmd_req *req,
 	/* each buffer has to be 8 bytes aligned */
 	while (i < OBJECT_COUNTS_NUM_buffers(req->counts))
 		total_size = smci_size_add(total_size,
-				smci_size_align(args_buf[i++].b.size,
-				SMCINVOKE_ARGS_ALIGN_SIZE));
+		smci_size_align(args_buf[i++].b.size, SMCINVOKE_ARGS_ALIGN_SIZE));
+
 	return PAGE_ALIGN(total_size);
 }
 
@@ -1308,7 +1310,7 @@ static int marshal_in_tzcb_req(const struct smcinvoke_cb_txn *cb_txn,
 
 	FOR_ARGS(i, tzcb_req->hdr.counts, BI) {
 		user_req_buf_offset = smci_size_align(user_req_buf_offset,
-				SMCINVOKE_ARGS_ALIGN_SIZE);
+					 SMCINVOKE_ARGS_ALIGN_SIZE);
 		tmp_arg.b.size = tz_args[i].b.size;
 		if ((tz_args[i].b.offset > tzcb_req_len) ||
 		    (tz_args[i].b.size > tzcb_req_len - tz_args[i].b.offset) ||
@@ -1334,7 +1336,7 @@ static int marshal_in_tzcb_req(const struct smcinvoke_cb_txn *cb_txn,
 	}
 	FOR_ARGS(i, tzcb_req->hdr.counts, BO) {
 		user_req_buf_offset = smci_size_align(user_req_buf_offset,
-				SMCINVOKE_ARGS_ALIGN_SIZE);
+					SMCINVOKE_ARGS_ALIGN_SIZE);
 
 		tmp_arg.b.size = tz_args[i].b.size;
 		if ((user_req_buf_offset > user_req->buf_len) ||

@@ -28,6 +28,7 @@
 #include <linux/regmap.h>
 #include <linux/slab.h>
 #include <linux/spmi.h>
+#include <linux/d42a_stage.h>
 #include <linux/input/qpnp-power-on.h>
 #include <linux/regulator/driver.h>
 #include <linux/regulator/machine.h>
@@ -246,8 +247,53 @@ struct qpnp_pon {
 };
 
 static int pon_ship_mode_en;
-module_param_named(
-	ship_mode_en, pon_ship_mode_en, int, 0600
+static int ship_mode_en_set(const char *str, const struct kernel_param *kp)
+{
+	struct power_supply *batt_psy;
+	union power_supply_propval val;
+	int rc;
+
+	if (!str)
+		return -EINVAL;
+
+	rc = kstrtoint(str, 0, &pon_ship_mode_en);
+	if (rc)
+		return rc;
+
+	if (pon_ship_mode_en != 1)
+		pon_ship_mode_en = 0;
+
+	/* Set ship mode here if it has been requested */
+	if (pon_ship_mode_en) {
+		batt_psy = power_supply_get_by_name("battery");
+		if (batt_psy) {
+			pr_err("Setting ship mode\n");
+			val.intval = 1;
+			rc = power_supply_set_property(batt_psy,
+					POWER_SUPPLY_PROP_SET_SHIP_MODE, &val);
+			if (rc)
+				pr_err("Failed to set ship mode\n");
+		}
+	}
+
+	return 0;
+}
+
+static int ship_mode_en_get(char *buffer, const struct kernel_param *kp)
+{
+	int ret = 0;
+
+	ret = sprintf(buffer, "%d", pon_ship_mode_en);
+	return ret;
+}
+
+static const struct kernel_param_ops ship_mode_en_ops = {
+	.set = ship_mode_en_set,
+	.get = ship_mode_en_get,
+};
+
+module_param_cb(
+	ship_mode_en, &ship_mode_en_ops, &pon_ship_mode_en, 0644
 );
 
 static struct qpnp_pon *sys_reset_dev;
@@ -434,6 +480,55 @@ int qpnp_pon_set_restart_reason(enum pon_restart_reason reason)
 	return rc;
 }
 EXPORT_SYMBOL(qpnp_pon_set_restart_reason);
+
+int qpnp_pon_set_scratch(u8 value)
+{
+	int rc = 0;
+	struct qpnp_pon *pon = sys_reset_dev;
+
+	if (!pon || !pon->store_hard_reset_reason)
+		return -ENODEV;
+
+	if (is_pon_gen2(pon) && !pon->legacy_hard_reset_offset) {
+		if (value & ~GENMASK(6, 0))
+			return -EINVAL;
+		rc = qpnp_pon_masked_write(pon, QPNP_PON_SOFT_RB_SPARE(pon),
+					   GENMASK(7, 1), value << 1);
+	} else {
+		if (value & ~GENMASK(5, 0))
+			return -EINVAL;
+		rc = qpnp_pon_masked_write(pon, QPNP_PON_SOFT_RB_SPARE(pon),
+					   GENMASK(7, 2), value << 2);
+	}
+
+	return rc;
+}
+EXPORT_SYMBOL(qpnp_pon_set_scratch);
+
+int qpnp_pon_get_scratch(u8 *value)
+{
+	int rc;
+	unsigned int reg;
+	struct qpnp_pon *pon = sys_reset_dev;
+
+	if (!value)
+		return -EINVAL;
+
+	if (!pon || !pon->store_hard_reset_reason)
+		return -ENODEV;
+
+	rc = qpnp_pon_read(pon, QPNP_PON_SOFT_RB_SPARE(pon), &reg);
+	if (rc)
+		return rc;
+
+	if (is_pon_gen2(pon) && !pon->legacy_hard_reset_offset)
+		*value = (reg & GENMASK(7, 1)) >> 1;
+	else
+		*value = (reg & GENMASK(7, 2)) >> 2;
+
+	return 0;
+}
+EXPORT_SYMBOL(qpnp_pon_get_scratch);
 
 /*
  * qpnp_pon_check_hard_reset_stored() - Checks if the PMIC need to
@@ -733,8 +828,6 @@ static int qpnp_resin_pon_reset_config(struct qpnp_pon *pon,
 int qpnp_pon_system_pwr_off(enum pon_power_off_type type)
 {
 	struct qpnp_pon *pon, *tmp;
-	struct power_supply *batt_psy;
-	union power_supply_propval val;
 	unsigned long flags;
 	int rc;
 
@@ -778,18 +871,6 @@ int qpnp_pon_system_pwr_off(enum pon_power_off_type type)
 
 out:
 	spin_unlock_irqrestore(&spon_list_slock, flags);
-	/* Set ship mode here if it has been requested */
-	if (!!pon_ship_mode_en) {
-		batt_psy = power_supply_get_by_name("battery");
-		if (batt_psy) {
-			pr_debug("Setting ship mode\n");
-			val.intval = 1;
-			rc = power_supply_set_property(batt_psy,
-					POWER_SUPPLY_PROP_SET_SHIP_MODE, &val);
-			if (rc)
-				dev_err(sys_reset_dev->dev, "Failed to set ship mode\n");
-		}
-	}
 
 	return rc;
 }
@@ -2459,6 +2540,8 @@ static int qpnp_pon_probe(struct platform_device *pdev)
 
 	if (sys_reset)
 		sys_reset_dev = pon;
+	if (sys_reset_dev == pon)
+		d42a_stage_write(D42A_STAGE_PON_READY);
 
 	qpnp_pon_debugfs_init(pon);
 

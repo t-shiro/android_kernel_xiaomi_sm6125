@@ -16,6 +16,7 @@
 
 #include <dt-bindings/input/qcom,qpnp-power-on.h>
 #include <linux/errno.h>
+#include <linux/types.h>
 
 /**
  * enum pon_trigger_source: List of PON trigger sources
@@ -71,6 +72,8 @@ int qpnp_pon_is_warm_reset(void);
 int qpnp_pon_trigger_config(enum pon_trigger_source pon_src, bool enable);
 int qpnp_pon_wd_config(bool enable);
 int qpnp_pon_set_restart_reason(enum pon_restart_reason reason);
+int qpnp_pon_set_scratch(u8 value);
+int qpnp_pon_get_scratch(u8 *value);
 bool qpnp_pon_check_hard_reset_stored(void);
 
 #else
@@ -92,6 +95,14 @@ int qpnp_pon_wd_config(bool enable)
 	return -ENODEV;
 }
 static inline int qpnp_pon_set_restart_reason(enum pon_restart_reason reason)
+{
+	return -ENODEV;
+}
+static inline int qpnp_pon_set_scratch(u8 value)
+{
+	return -ENODEV;
+}
+static inline int qpnp_pon_get_scratch(u8 *value)
 {
 	return -ENODEV;
 }

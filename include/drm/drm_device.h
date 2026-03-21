@@ -211,7 +211,7 @@ struct drm_device {
 	int sde_power_mode;
 	int pre_sde_power_mode;
 #endif
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	int doze_state;
 #endif
 };

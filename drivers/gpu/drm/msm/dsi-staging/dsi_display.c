@@ -6636,7 +6636,7 @@ int dsi_display_dev_probe(struct platform_device *pdev)
 	display->esd_error_flag_gpio = of_get_named_gpio_flags(
 			pdev->dev.of_node, "qcom,error-flag-gpio", 0, NULL);
 #endif
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	display->is_prim_display = true;
 #endif
 

@@ -120,7 +120,10 @@ static struct rpmsg_driver qcom_smd_qrtr_driver = {
 	},
 };
 
-module_rpmsg_driver(qcom_smd_qrtr_driver);
+/* D42A: skip registration to test if this is the sole remaining blocker */
+static int __init qcom_smd_qrtr_driver_init(void) { return 0; }
+device_initcall(qcom_smd_qrtr_driver_init);
+/* module_rpmsg_driver(qcom_smd_qrtr_driver); */
 
 MODULE_ALIAS("rpmsg:IPCRTR");
 MODULE_DESCRIPTION("Qualcomm IPC-Router SMD interface driver");

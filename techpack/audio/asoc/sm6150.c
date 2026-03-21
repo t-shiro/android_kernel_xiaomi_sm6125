@@ -47,6 +47,10 @@
 #include "codecs/bolero/wsa-macro.h"
 #include "codecs/wcd937x/wcd937x.h"
 
+/* Fosmos fs18xx smart amplifier - speaker on/off */
+extern void fsm_speaker_onn(void);
+extern void fsm_speaker_off(void);
+
 #define DRV_NAME "sm6150-asoc-snd"
 
 #define __CHIPSET__ "SM6150 "
@@ -5952,6 +5956,10 @@ clean_up:
 	if (ret < 0)
 		mi2s_intf_conf[index].ref_cnt--;
 	mutex_unlock(&mi2s_intf_conf[index].lock);
+	/* Enable fs18xx smart amplifier when PRI_MI2S playback starts */
+	if (ret == 0 && index == PRIM_MI2S &&
+	    substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
+		fsm_speaker_onn();
 err:
 	return ret;
 }
@@ -6006,6 +6014,10 @@ static void msm_mi2s_snd_shutdown(struct snd_pcm_substream *substream)
 #endif
 	}
 	mutex_unlock(&mi2s_intf_conf[index].lock);
+	/* Disable fs18xx smart amplifier when PRI_MI2S playback ends */
+	if (index == PRIM_MI2S &&
+	    substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
+		fsm_speaker_off();
 }
 
 static struct snd_soc_ops msm_mi2s_be_ops = {

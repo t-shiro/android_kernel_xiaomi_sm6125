@@ -38,6 +38,7 @@ bool backlight_val;
  * 3. num of interfaces
  */
 #define TOPOLOGY_SET_LEN 3
+
 #define MAX_TOPOLOGY 5
 
 #define DSI_PANEL_DEFAULT_LABEL  "Default dsi panel"
@@ -2806,7 +2807,8 @@ static int dsi_panel_parse_bl_config(struct dsi_panel *panel)
 		panel->bl_config.type = DSI_BACKLIGHT_WLED;
 	} else if (!strcmp(bl_type, "bl_ctrl_dcs")) {
 		panel->bl_config.type = DSI_BACKLIGHT_DCS;
-	} else if (!strcmp(bl_type, "bl_ctrl_external")) {
+	} else if (!strcmp(bl_type, "bl_ctrl_external") ||
+		   !strcmp(bl_type, "bl_ctrl_ext")) {
 		panel->bl_config.type = DSI_BACKLIGHT_EXTERNAL;
 	} else {
 		pr_debug("[%s] bl-pmic-control-type unknown-%s\n",
