@@ -227,6 +227,7 @@ static void d42a_diag_flush_workfn(struct work_struct *work)
 
 void d42a_diag_cache(const char *fmt, ...)
 {
+#if 0
 	va_list ap;
 	char entry[D42A_DIAG_STRIDE];
 	unsigned int hash = 0;
@@ -251,6 +252,13 @@ void d42a_diag_cache(const char *fmt, ...)
 		pr_emerg("D42A: diag queued %s\n", entry);
 	}
 	spin_unlock_irqrestore(&d42a_diag_lock, flags);
+#else
+	/*
+	 * D42A: keep the DIAG:/cache plumbing nearby for future kernel refine
+	 * work, but disable it now that /cache is no longer a scratchpad.
+	 */
+	(void)fmt;
+#endif
 }
 EXPORT_SYMBOL_GPL(d42a_diag_cache);
 

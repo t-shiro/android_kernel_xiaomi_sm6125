@@ -989,6 +989,7 @@ static void d42a_ensure_cache_node(void)
 
 static void d42a_write_kernel_cache_marker(const char *stage, int ret)
 {
+#if 0
 	static const char * const cache_candidates[] = {
 		"/dev/d42a_cache",
 		"/dev/block/by-name/cache",
@@ -1025,6 +1026,14 @@ static void d42a_write_kernel_cache_marker(const char *stage, int ret)
 
 	pr_err("D42A failed to write kernel marker '%s' to cache (ret=%d)\n",
 	       stage, ret);
+#else
+	/*
+	 * D42A: preserve the cache-marker implementation for future kernel-side
+	 * refinement, but keep it disabled now that /cache must remain clean.
+	 */
+	(void)stage;
+	(void)ret;
+#endif
 }
 
 static void d42a_record_init_exec_failure(int ret)
