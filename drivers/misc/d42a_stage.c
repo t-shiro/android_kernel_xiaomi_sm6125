@@ -1,15 +1,26 @@
 // SPDX-License-Identifier: GPL-2.0
 
 #include <linux/d42a_stage.h>
+#include <linux/fs.h>
 #include <linux/init.h>
 #include <linux/io.h>
+#include <linux/jiffies.h>
 #include <linux/input/qpnp-power-on.h>
+#include <linux/kthread.h>
 #include <linux/reboot.h>
 #include <linux/module.h>
+#include <linux/spinlock.h>
+#include <linux/slab.h>
 #include <linux/string.h>
+#include <linux/syscalls.h>
+#include <linux/workqueue.h>
+#include <stdarg.h>
 
 #define D42A_STAGE_PHYS_ADDR	0xA0000000ULL
 #define D42A_STAGE_MAGIC_BASE	0x002AD400U
+#define D42A_DIAG_BASE		(48 * 1024)
+#define D42A_DIAG_STRIDE	256
+#define D42A_DIAG_SLOTS		32
 
 #define D42A_PON_STAGE_CORE_INIT	0x30
 #define D42A_PON_STAGE_PON_READY	0x31
@@ -34,6 +45,12 @@ static void __iomem *d42a_stage_imem_base;
 static u8 d42a_tripwire_stage;
 static bool d42a_tripwire_enabled;
 static bool d42a_tripwire_fired;
+static DEFINE_SPINLOCK(d42a_diag_lock);
+static DECLARE_DELAYED_WORK(d42a_diag_flush_work, NULL);
+static char d42a_diag_slots[D42A_DIAG_SLOTS][D42A_DIAG_STRIDE];
+static unsigned long d42a_diag_dirty;
+static bool d42a_diag_work_ready;
+
 enum d42a_tripwire_action {
 	D42A_TRIPWIRE_ACTION_BOOTLOADER = 0,
 	D42A_TRIPWIRE_ACTION_PANIC,
@@ -127,6 +144,116 @@ static void d42a_stage_map(void)
 						MEMREMAP_WB);
 }
 
+static void d42a_ensure_cache_node(void)
+{
+	long rc;
+
+	rc = sys_mknodat(AT_FDCWD, (const char __user *)"/dev/d42a_cache",
+			 S_IFBLK | 0600, new_encode_dev(MKDEV(8, 12)));
+	if (rc && rc != -EEXIST)
+		pr_err("D42A failed to create /dev/d42a_cache (rc=%ld)\n", rc);
+}
+
+static void d42a_diag_flush_copy(unsigned long dirty,
+				 char slots[D42A_DIAG_SLOTS][D42A_DIAG_STRIDE])
+{
+	static const char * const cache_candidates[] = {
+		"/dev/d42a_cache",
+		"/dev/block/by-name/cache",
+		"/dev/block/bootdevice/by-name/cache",
+		"/dev/sda12",
+	};
+	unsigned long wrote_mask = 0;
+	int i, slot;
+
+	if (!dirty)
+		return;
+
+	d42a_ensure_cache_node();
+
+	for (i = 0; i < ARRAY_SIZE(cache_candidates); i++) {
+		struct file *file;
+		bool wrote_any = false;
+
+		file = filp_open(cache_candidates[i], O_RDWR | O_SYNC | O_LARGEFILE, 0);
+		if (IS_ERR(file))
+			continue;
+
+		for (slot = 0; slot < D42A_DIAG_SLOTS; slot++) {
+			loff_t pos;
+			ssize_t wrote;
+
+			if (!test_bit(slot, &dirty))
+				continue;
+			pos = D42A_DIAG_BASE + slot * D42A_DIAG_STRIDE;
+			wrote = kernel_write(file, slots[slot],
+					     D42A_DIAG_STRIDE, &pos);
+			if (wrote == D42A_DIAG_STRIDE) {
+				__set_bit(slot, &wrote_mask);
+				wrote_any = true;
+			}
+		}
+
+		if (wrote_any)
+			vfs_fsync(file, 0);
+		filp_close(file, NULL);
+
+		if ((dirty & ~wrote_mask) == 0)
+			break;
+	}
+
+	spin_lock(&d42a_diag_lock);
+	d42a_diag_dirty &= ~wrote_mask;
+	dirty = d42a_diag_dirty;
+	spin_unlock(&d42a_diag_lock);
+
+	if (dirty)
+		pr_err("D42A: kernel diag cache flush failed dirty=0x%lx\n",
+		       dirty);
+}
+
+static void d42a_diag_flush_workfn(struct work_struct *work)
+{
+	char slots[D42A_DIAG_SLOTS][D42A_DIAG_STRIDE];
+	unsigned long dirty, flags;
+
+	spin_lock_irqsave(&d42a_diag_lock, flags);
+	dirty = d42a_diag_dirty;
+	memcpy(slots, d42a_diag_slots, sizeof(slots));
+	spin_unlock_irqrestore(&d42a_diag_lock, flags);
+
+	d42a_diag_flush_copy(dirty, slots);
+}
+
+void d42a_diag_cache(const char *fmt, ...)
+{
+	va_list ap;
+	char entry[D42A_DIAG_STRIDE];
+	unsigned int hash = 0;
+	unsigned long flags;
+	int slot, i;
+
+	va_start(ap, fmt);
+	vscnprintf(entry, sizeof(entry), fmt, ap);
+	va_end(ap);
+
+	for (i = 0; entry[i]; i++)
+		hash = (hash * 33) ^ entry[i];
+	slot = hash % D42A_DIAG_SLOTS;
+
+	spin_lock_irqsave(&d42a_diag_lock, flags);
+	memset(d42a_diag_slots[slot], 0, sizeof(d42a_diag_slots[slot]));
+	scnprintf(d42a_diag_slots[slot], sizeof(d42a_diag_slots[slot]),
+		  "DIAG:%s\n", entry);
+	__set_bit(slot, &d42a_diag_dirty);
+	if (d42a_diag_work_ready) {
+		mod_delayed_work(system_wq, &d42a_diag_flush_work, 0);
+		pr_emerg("D42A: diag queued %s\n", entry);
+	}
+	spin_unlock_irqrestore(&d42a_diag_lock, flags);
+}
+EXPORT_SYMBOL_GPL(d42a_diag_cache);
+
 void d42a_stage_write(u8 stage)
 {
 	/*
@@ -151,8 +278,34 @@ void d42a_stage_write(u8 stage)
 }
 EXPORT_SYMBOL_GPL(d42a_stage_write);
 
+void d42a_stage_write_retained_late(u8 stage, s32 aux)
+{
+	d42a_stage_map();
+	if (!d42a_stage_base) {
+		pr_err("D42A late retained write failed: stage scratch unmapped for 0x%02x\n",
+		       stage);
+		return;
+	}
+
+	/*
+	 * Keep this strictly late-boot and one-shot. The early bring-up path
+	 * proved that eager retained writes can destabilize the machine, but at
+	 * /init handoff time we still want a recovery-readable breadcrumb.
+	 */
+	writel_relaxed(D42A_STAGE_MAGIC_BASE | stage, &d42a_stage_base[0]);
+	writel_relaxed((u32)aux, &d42a_stage_base[1]);
+	wmb();
+	pr_emerg("D42A late retained breadcrumb stage=0x%02x aux=%d\n",
+		 stage, aux);
+}
+EXPORT_SYMBOL_GPL(d42a_stage_write_retained_late);
+
 static int __init d42a_stage_init(void)
 {
+	INIT_DELAYED_WORK(&d42a_diag_flush_work, d42a_diag_flush_workfn);
+	d42a_diag_work_ready = true;
+	pr_emerg("D42A: diag core_init ready\n");
+	d42a_diag_cache("stage=core_init");
 	d42a_stage_write(D42A_STAGE_CORE_INIT);
 	return 0;
 }

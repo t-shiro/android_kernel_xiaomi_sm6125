@@ -16,6 +16,8 @@
 #include <linux/arm-smccc.h>
 #include <linux/module.h>
 #include <linux/proc_fs.h>
+#include <linux/fs.h>
+#include <linux/kdev_t.h>
 #include <linux/binfmts.h>
 #include <linux/kernel.h>
 #include <linux/syscalls.h>
@@ -23,6 +25,7 @@
 #include <linux/string.h>
 #include <linux/ctype.h>
 #include <linux/delay.h>
+#include <linux/errno.h>
 #include <linux/ioport.h>
 #include <linux/init.h>
 #include <linux/initrd.h>
@@ -974,6 +977,61 @@ static int run_init_process(const char *init_filename)
 		(const char __user *const __user *)envp_init);
 }
 
+static void d42a_ensure_cache_node(void)
+{
+	long rc;
+
+	rc = sys_mknodat(AT_FDCWD, (const char __user *)"/dev/d42a_cache",
+			 S_IFBLK | 0600, new_encode_dev(MKDEV(8, 12)));
+	if (rc && rc != -EEXIST)
+		pr_err("D42A failed to create /dev/d42a_cache (rc=%ld)\n", rc);
+}
+
+static void d42a_write_kernel_cache_marker(const char *stage, int ret)
+{
+	static const char * const cache_candidates[] = {
+		"/dev/d42a_cache",
+		"/dev/block/by-name/cache",
+		"/dev/block/bootdevice/by-name/cache",
+		"/dev/sda12",
+	};
+	char latest[512] = {0};
+	char payload[128] = {0};
+	int i;
+
+	d42a_ensure_cache_node();
+	scnprintf(latest, sizeof(latest),
+		  "D42A_CACHE_STAGE_V1\nstage=%s\nret=%d\n", stage, ret);
+	scnprintf(payload, sizeof(payload),
+		  "%s ret=%d", stage, ret);
+
+	for (i = 0; i < ARRAY_SIZE(cache_candidates); i++) {
+		struct file *file;
+		loff_t pos = 0;
+		loff_t log_pos = 1024;
+
+		file = filp_open(cache_candidates[i], O_WRONLY | O_SYNC | O_LARGEFILE, 0);
+		if (IS_ERR(file))
+			continue;
+
+		kernel_write(file, latest, sizeof(latest), &pos);
+		kernel_write(file, payload, sizeof(payload), &log_pos);
+		vfs_fsync(file, 0);
+		filp_close(file, NULL);
+		pr_emerg("D42A wrote kernel marker '%s' to %s (ret=%d)\n",
+			 stage, cache_candidates[i], ret);
+		return;
+	}
+
+	pr_err("D42A failed to write kernel marker '%s' to cache (ret=%d)\n",
+	       stage, ret);
+}
+
+static void d42a_record_init_exec_failure(int ret)
+{
+	d42a_write_kernel_cache_marker("kernel_init_exec_fail", ret);
+}
+
 static int try_to_run_init_process(const char *init_filename)
 {
 	int ret;
@@ -1051,11 +1109,32 @@ static int __ref kernel_init(void *unused)
 	}
 #endif
 	if (ramdisk_execute_command) {
+		d42a_stage_write(D42A_STAGE_PRE_RUN_INIT);
+		d42a_write_kernel_cache_marker("kernel_pre_exec_init", 0);
 		ret = run_init_process(ramdisk_execute_command);
 		if (!ret)
 			return 0;
+		d42a_stage_write(D42A_STAGE_RUN_INIT_FAILED);
+		switch (ret) {
+		case -EACCES:
+			d42a_stage_write(D42A_STAGE_RUN_INIT_EACCES);
+			break;
+		case -ENOEXEC:
+			d42a_stage_write(D42A_STAGE_RUN_INIT_ENOEXEC);
+			break;
+		case -ENOENT:
+			d42a_stage_write(D42A_STAGE_RUN_INIT_ENOENT);
+			break;
+		default:
+			d42a_stage_write(D42A_STAGE_RUN_INIT_OTHER_ERR);
+			break;
+		}
+		d42a_stage_write_retained_late(D42A_STAGE_RUN_INIT_FAILED, ret);
+		d42a_record_init_exec_failure(ret);
 		pr_err("Failed to execute %s (error %d)\n",
 		       ramdisk_execute_command, ret);
+		panic("Failed to execute %s (error %d)",
+		      ramdisk_execute_command, ret);
 	}
 
 	/*
@@ -1115,10 +1194,12 @@ static noinline void __init kernel_init_freeable(void)
 	page_ext_init();
 
 	do_basic_setup();
+	d42a_stage_write(D42A_STAGE_DO_BASIC_SETUP_DONE);
 
 	/* Open the /dev/console on the rootfs, this should never fail */
 	if (sys_open((const char __user *) "/dev/console", O_RDWR, 0) < 0)
 		pr_err("Warning: unable to open an initial console.\n");
+	d42a_stage_write(D42A_STAGE_CONSOLE_OPENED);
 
 	(void) sys_dup(0);
 	(void) sys_dup(0);
@@ -1132,6 +1213,7 @@ static noinline void __init kernel_init_freeable(void)
 
 	if (sys_access((const char __user *) ramdisk_execute_command, 0) != 0) {
 		ramdisk_execute_command = NULL;
+		d42a_stage_write(D42A_STAGE_PREPARE_NAMESPACE);
 		prepare_namespace();
 	}
 	launch_early_services();

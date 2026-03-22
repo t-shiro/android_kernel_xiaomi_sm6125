@@ -67,6 +67,14 @@ static int ufs_qcom_set_dme_vs_core_clk_ctrl_clear_div(struct ufs_hba *hba,
 						       u32 clk_40ns_cycles);
 static void ufs_qcom_pm_qos_suspend(struct ufs_qcom_host *host);
 
+static bool ufs_qcom_is_lenovo_p500(void)
+{
+	return of_machine_is_compatible("lenovo,p500-evt") ||
+	       of_machine_is_compatible("lenovo,p500-dvt1") ||
+	       of_machine_is_compatible("lenovo,p500-dvt2") ||
+	       of_machine_is_compatible("lenovo,p500-pvt1");
+}
+
 static void ufs_qcom_dump_regs(struct ufs_hba *hba, int offset, int len,
 		char *prefix)
 {
@@ -1076,6 +1084,9 @@ static int __ufs_qcom_set_bus_vote(struct ufs_qcom_host *host, int vote)
 {
 	int err = 0;
 
+	if (!host->bus_vote.client_handle)
+		return 0;
+
 	if (vote != host->bus_vote.curr_vote) {
 		err = msm_bus_scale_client_update_request(
 				host->bus_vote.client_handle, vote);
@@ -1177,6 +1188,13 @@ static int ufs_qcom_bus_register(struct ufs_qcom_host *host)
 	struct device *dev = host->hba->dev;
 	struct platform_device *pdev = to_platform_device(dev);
 	struct device_node *np = dev->of_node;
+
+	if (ufs_qcom_is_lenovo_p500()) {
+		d42a_stage_write(D42A_STAGE_UFS_BUS_SKIP_P500);
+		dev_warn(dev, "%s: skipping bus scaling on Lenovo p500 bring-up\n",
+			 __func__);
+		return 0;
+	}
 
 	bus_pdata = msm_bus_cl_get_pdata(pdev);
 	if (!bus_pdata) {
@@ -2113,6 +2131,7 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 	if (!(hba->quirks & UFSHCD_QUIRK_BROKEN_CRYPTO))
 		ufshcd_crypto_qti_set_vops(hba);
 
+	d42a_stage_write(D42A_STAGE_UFS_PRE_BUS_REGISTER);
 	err = ufs_qcom_bus_register(host);
 	if (err)
 		goto out_variant_clear;
@@ -2120,6 +2139,7 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 
 	ufs_qcom_get_controller_revision(hba, &host->hw_ver.major,
 		&host->hw_ver.minor, &host->hw_ver.step);
+	d42a_stage_write(D42A_STAGE_UFS_CTRL_REV_READY);
 
 	/*
 	 * for newer controllers, device reference clock control bit has
@@ -2176,6 +2196,7 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 	err = ufs_qcom_init_lane_clks(host);
 	if (err)
 		goto out_set_load_vccq_parent;
+	d42a_stage_write(D42A_STAGE_UFS_LANE_CLKS_READY);
 
 	ufs_qcom_parse_lpm(host);
 	if (host->disable_lpm)
@@ -2196,6 +2217,7 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 	}
 
 	ufs_qcom_save_host_ptr(hba);
+	d42a_stage_write(D42A_STAGE_UFS_QCOM_INIT_DONE);
 
 	goto out;
 

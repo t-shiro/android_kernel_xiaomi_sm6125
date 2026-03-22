@@ -349,6 +349,8 @@ void __init __weak init_random_pool(void) { }
 
 void __init setup_arch(char **cmdline_p)
 {
+	/* D42A: stage marker (tripwire only, no retained writes) */
+
 	d42a_stage_write(D42A_STAGE_SETUP_ARCH_EARLY);
 	pr_info("Boot CPU: AArch64 Processor [%08x]\n", read_cpuid_id());
 

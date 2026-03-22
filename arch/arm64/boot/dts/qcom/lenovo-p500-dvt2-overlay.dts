@@ -29,3 +29,6 @@
 &dsi_hx82790_boe_fhd_vid_display {
 	qcom,dsi-display-active;
 };
+&eud {
+	status = "disabled";
+};

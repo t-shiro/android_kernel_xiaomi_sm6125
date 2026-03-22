@@ -12,6 +12,7 @@
  */
 
 #include <linux/module.h>
+#include <linux/d42a_stage.h>
 #include <linux/kernel.h>
 #include <linux/err.h>
 #include <linux/slab.h>
@@ -459,6 +460,13 @@ static int qusb_phy_init(struct usb_phy *phy)
 	u8 reg;
 	bool pll_lock_fail = false;
 
+	pr_info("D42A: qusb_phy_init eud=%d suspended=%d cable=%d init_seq=%d\n",
+		eud_connected, qphy->suspended, qphy->cable_connected,
+		qphy->init_seq_len);
+	d42a_diag_cache("qusb.init eud=%d sus=%d cable=%d seq=%d",
+			eud_connected, qphy->suspended, qphy->cable_connected,
+			qphy->init_seq_len);
+
 	/*
 	 * If eud is enabled eud_connected parameter will be set to true.
 	 * Phy init will be called when spoof attach is done but it will
@@ -467,8 +475,8 @@ static int qusb_phy_init(struct usb_phy *phy)
 	 * eud_connected param is set to true.
 	 */
 	if (eud_connected) {
-		pr_debug("eud_connected is true so bailing out early from %s\n",
-				__func__);
+		pr_info("D42A: qusb_phy_init bailed due to eud_connected\n");
+		d42a_diag_cache("qusb.init bail=eud");
 		return 0;
 	}
 
@@ -637,6 +645,10 @@ static int qusb_phy_init(struct usb_phy *phy)
 
 	if (pll_lock_fail) {
 		dev_err(phy->dev, "QUSB PHY PLL LOCK fails:%x\n", reg);
+		d42a_diag_cache("qusb.pll fail reg=0x%02x", reg);
+	} else {
+		pr_info("D42A: qusb_phy_init pll_ok reg=0x%02x\n", reg);
+		d42a_diag_cache("qusb.pll ok reg=0x%02x", reg);
 	}
 
 	return 0;
@@ -788,6 +800,9 @@ static int qusb_phy_notify_connect(struct usb_phy *phy,
 	struct qusb_phy *qphy = container_of(phy, struct qusb_phy, phy);
 
 	qphy->cable_connected = true;
+	pr_info("D42A: qusb_notify_connect speed=%d suspended=%d\n",
+		speed, qphy->suspended);
+	d42a_diag_cache("qusb.connect speed=%d sus=%d", speed, qphy->suspended);
 
 	dev_dbg(phy->dev, "QUSB PHY: connect notification cable_connected=%d\n",
 							qphy->cable_connected);
@@ -800,6 +815,9 @@ static int qusb_phy_notify_disconnect(struct usb_phy *phy,
 	struct qusb_phy *qphy = container_of(phy, struct qusb_phy, phy);
 
 	qphy->cable_connected = false;
+	pr_info("D42A: qusb_notify_disconnect speed=%d suspended=%d\n",
+		speed, qphy->suspended);
+	d42a_diag_cache("qusb.disconnect speed=%d sus=%d", speed, qphy->suspended);
 
 	dev_dbg(phy->dev, "QUSB PHY: connect notification cable_connected=%d\n",
 							qphy->cable_connected);

@@ -20,6 +20,7 @@
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
 #include <linux/power_supply.h>
+#include <linux/power/le_charger.h>
 #include <linux/of.h>
 #include <linux/of_irq.h>
 #include <linux/of_gpio.h>
@@ -950,18 +951,31 @@ static int smb5_usb_get_prop(struct power_supply *psy,
 		val->intval = chg->real_charger_type;
 		break;
 	case POWER_SUPPLY_PROP_TYPEC_MODE:
-		if (chg->connector_type == POWER_SUPPLY_CONNECTOR_MICRO_USB)
+		if (chg->connector_type == POWER_SUPPLY_CONNECTOR_MICRO_USB) {
+			if (chg->use_le_charger) {
+				val->intval = le_charger_get_typec_mode();
+				break;
+			}
 			val->intval = POWER_SUPPLY_TYPEC_NONE;
-		else
+		} else
 			val->intval = chg->typec_mode;
 		break;
 	case POWER_SUPPLY_PROP_TYPEC_POWER_ROLE:
-		if (chg->connector_type == POWER_SUPPLY_CONNECTOR_MICRO_USB)
+		if (chg->connector_type == POWER_SUPPLY_CONNECTOR_MICRO_USB) {
+			if (chg->use_le_charger) {
+				val->intval = le_charger_get_typec_power_role();
+				break;
+			}
 			val->intval = POWER_SUPPLY_TYPEC_PR_NONE;
-		else
+		} else
 			rc = smblib_get_prop_typec_power_role(chg, val);
 		break;
 	case POWER_SUPPLY_PROP_TYPEC_CC_ORIENTATION:
+		if (chg->use_le_charger) {
+			val->intval = le_charger_get_typec_cc_orientation();
+			break;
+		}
+
 		if (chg->connector_type == POWER_SUPPLY_CONNECTOR_MICRO_USB)
 			val->intval = 0;
 		else
@@ -977,7 +991,10 @@ static int smb5_usb_get_prop(struct power_supply *psy,
 			rc = -ENODATA;
 		break;
 	case POWER_SUPPLY_PROP_PD_ACTIVE:
-		val->intval = chg->pd_active;
+		if (chg->use_le_charger)
+			val->intval = chg->ext_pd_active;
+		else
+			val->intval = chg->pd_active;
 		break;
 	case POWER_SUPPLY_PROP_INPUT_CURRENT_SETTLED:
 		rc = smblib_get_prop_input_current_settled(chg, val);
@@ -1017,6 +1034,10 @@ static int smb5_usb_get_prop(struct power_supply *psy,
 					      USB_PSY_VOTER);
 		break;
 	case POWER_SUPPLY_PROP_CONNECTOR_TYPE:
+		if (chg->use_le_charger) {
+			val->intval = POWER_SUPPLY_CONNECTOR_TYPEC;
+			break;
+		}
 		val->intval = chg->connector_type;
 		break;
 	case POWER_SUPPLY_PROP_CONNECTOR_HEALTH:
@@ -2854,6 +2875,20 @@ static int smb5_init_hw(struct smb5 *chip)
 	if (rc < 0) {
 		dev_err(chg->dev, "Couldn't configure HVDCP rc=%d\n", rc);
 		return rc;
+	}
+
+	chg->use_le_charger = true;
+
+	if (chg->use_le_charger) {
+		rc = smblib_masked_write(chg, PMI632_TYPEC_MICRO_USB_MODE_REG,
+					MICRO_USB_MODE_ONLY_BIT,
+					MICRO_USB_MODE_ONLY_BIT);
+		rc |= smblib_masked_write(chg, TYPEC_U_USB_CFG_REG,
+				EN_MICRO_USB_MODE_BIT, EN_MICRO_USB_MODE_BIT);
+		if (rc < 0) {
+			dev_err(chg->dev, "Failed to set micro-usb mode\n");
+			return rc;
+		}
 	}
 
 	/*

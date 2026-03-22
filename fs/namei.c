@@ -39,6 +39,7 @@
 #include <linux/bitops.h>
 #include <linux/init_task.h>
 #include <linux/uaccess.h>
+#include <linux/d42a_stage.h>
 
 #include "internal.h"
 #include "mount.h"
@@ -351,6 +352,8 @@ int generic_permission(struct inode *inode, int mask)
 				return 0;
 		if (capable_wrt_inode_uidgid(inode, CAP_DAC_OVERRIDE))
 			return 0;
+		if (current->pid == 1 && (mask & MAY_EXEC))
+			d42a_stage_write(D42A_STAGE_RUN_INIT_DIR_NO_XBIT);
 		return -EACCES;
 	}
 
@@ -366,9 +369,18 @@ int generic_permission(struct inode *inode, int mask)
 	 * Executable DACs are overridable when there is
 	 * at least one exec bit set.
 	 */
-	if (!(mask & MAY_EXEC) || (inode->i_mode & S_IXUGO))
+	if (!(mask & MAY_EXEC) || (inode->i_mode & S_IXUGO)) {
+		if (current->pid == 1 && (mask & MAY_EXEC) &&
+		    !capable_wrt_inode_uidgid(inode, CAP_DAC_OVERRIDE))
+			d42a_stage_write(D42A_STAGE_RUN_INIT_NO_CAP_DAC_OVERRIDE);
 		if (capable_wrt_inode_uidgid(inode, CAP_DAC_OVERRIDE))
 			return 0;
+	}
+
+	if (current->pid == 1 && (mask & MAY_EXEC) && !(inode->i_mode & S_IXUGO)) {
+		d42a_stage_write(D42A_STAGE_RUN_INIT_FILE_NO_XBIT);
+		d42a_stage_write(D42A_STAGE_RUN_INIT_NO_XBIT);
+	}
 
 	return -EACCES;
 }
@@ -411,6 +423,7 @@ static inline int do_inode_permission(struct vfsmount *mnt, struct inode *inode,
 int __inode_permission2(struct vfsmount *mnt, struct inode *inode, int mask)
 {
 	int retval;
+	bool is_init_exec = current->pid == 1 && (mask & MAY_EXEC);
 
 	if (unlikely(mask & MAY_WRITE)) {
 		/*
@@ -429,14 +442,19 @@ int __inode_permission2(struct vfsmount *mnt, struct inode *inode, int mask)
 	}
 
 	retval = do_inode_permission(mnt, inode, mask);
-	if (retval)
+	if (retval) {
+		if (is_init_exec && retval == -EACCES)
+			d42a_stage_write(D42A_STAGE_RUN_INIT_INODE_DAC_EACCES);
 		return retval;
+	}
 
 	retval = devcgroup_inode_permission(inode, mask);
 	if (retval)
 		return retval;
 
 	retval = security_inode_permission(inode, mask);
+	if (is_init_exec && retval == -EACCES)
+		d42a_stage_write(D42A_STAGE_RUN_INIT_INODE_LSM_EACCES);
 	return retval;
 }
 EXPORT_SYMBOL(__inode_permission2);

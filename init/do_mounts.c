@@ -28,6 +28,7 @@
 #include <linux/slab.h>
 #include <linux/ramfs.h>
 #include <linux/shmem_fs.h>
+#include <linux/of.h>
 
 #include <linux/nfs_fs.h>
 #include <linux/nfs_fs_sb.h>
@@ -725,11 +726,21 @@ out:
 }
 
 static bool is_tmpfs;
+
+static bool d42a_is_lenovo_p500(void)
+{
+	return of_machine_is_compatible("lenovo,p500-evt") ||
+	       of_machine_is_compatible("lenovo,p500-dvt1") ||
+	       of_machine_is_compatible("lenovo,p500-dvt2") ||
+	       of_machine_is_compatible("lenovo,p500-pvt1");
+}
+
 static struct dentry *rootfs_mount(struct file_system_type *fs_type,
 	int flags, const char *dev_name, void *data)
 {
 	static unsigned long once;
 	void *fill = ramfs_fill_super;
+	struct dentry *root;
 
 	if (test_and_set_bit(0, &once))
 		return ERR_PTR(-ENODEV);
@@ -737,7 +748,18 @@ static struct dentry *rootfs_mount(struct file_system_type *fs_type,
 	if (IS_ENABLED(CONFIG_TMPFS) && is_tmpfs)
 		fill = shmem_fill_super;
 
-	return mount_nodev(fs_type, flags, data, fill);
+	root = mount_nodev(fs_type, flags, data, fill);
+	if (!IS_ERR(root) && d42a_is_lenovo_p500()) {
+		/*
+		 * The uplift kernel is currently denying search permission on "/"
+		 * during run_init_process("/init"). Force the rootfs directory
+		 * mode back to the expected searchable default so bring-up can
+		 * proceed while we continue tracing the underlying divergence.
+		 */
+		root->d_inode->i_mode = (root->d_inode->i_mode & S_IFMT) | 0755;
+	}
+
+	return root;
 }
 
 static struct file_system_type rootfs_fs_type = {
