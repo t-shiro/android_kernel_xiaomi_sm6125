@@ -8885,7 +8885,7 @@ reinit:
 				if (ret)
 					goto out;
 			}
-			hba->clk_scaling.is_allowed = false;
+			hba->clk_scaling.is_allowed = true;
 		}
 
 		scsi_scan_host(hba->host);

@@ -5034,6 +5034,14 @@ static void dwc3_otg_sm_work(struct work_struct *w)
 			test_bit(B_SUSPEND, &mdwc->inputs),
 			test_bit(WAIT_FOR_LPM, &mdwc->inputs), mdwc->inputs);
 
+	if (d42a_is_lenovo_p500() &&
+	    test_bit(ID, &mdwc->inputs) &&
+	    !test_bit(B_SESS_VLD, &mdwc->inputs)) {
+		mdwc->vbus_active = true;
+		set_bit(B_SESS_VLD, &mdwc->inputs);
+		d42a_diag_cache("dwc3.sm force_bsv st=%d", mdwc->drd_state);
+	}
+
 	/* Check OTG state */
 	switch (mdwc->drd_state) {
 	case DRD_STATE_UNDEFINED:
@@ -5103,6 +5111,9 @@ static void dwc3_otg_sm_work(struct work_struct *w)
 		if (!test_bit(B_SESS_VLD, &mdwc->inputs) ||
 				!test_bit(ID, &mdwc->inputs)) {
 			dev_dbg(mdwc->dev, "!id || !bsv\n");
+			d42a_diag_cache("dwc3.sm peri->idle id=%d bsv=%d",
+					test_bit(ID, &mdwc->inputs),
+					test_bit(B_SESS_VLD, &mdwc->inputs));
 			mdwc->drd_state = DRD_STATE_IDLE;
 			cancel_delayed_work_sync(&mdwc->sdp_check);
 			dwc3_otg_start_peripheral(mdwc, 0);
@@ -5136,11 +5147,13 @@ static void dwc3_otg_sm_work(struct work_struct *w)
 	case DRD_STATE_PERIPHERAL_SUSPEND:
 		if (!test_bit(B_SESS_VLD, &mdwc->inputs)) {
 			dev_dbg(mdwc->dev, "BSUSP: !bsv\n");
+			d42a_diag_cache("dwc3.sm susp->idle bsv=0");
 			mdwc->drd_state = DRD_STATE_IDLE;
 			cancel_delayed_work_sync(&mdwc->sdp_check);
 			dwc3_otg_start_peripheral(mdwc, 0);
 		} else if (!test_bit(B_SUSPEND, &mdwc->inputs)) {
 			dev_dbg(mdwc->dev, "BSUSP !susp\n");
+			d42a_diag_cache("dwc3.sm susp->peri");
 			mdwc->drd_state = DRD_STATE_PERIPHERAL;
 			/*
 			 * Increment pm usage count upon host

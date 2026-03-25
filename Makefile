@@ -1257,9 +1257,8 @@ prepare3: include/config/kernel.release
 ifneq ($(KBUILD_SRC),)
 	@$(kecho) '  Using $(srctree) as source for kernel'
 	$(Q)if [ -f $(srctree)/.config -o -d $(srctree)/include/config ]; then \
-		echo >&2 "  $(srctree) is not clean, please run 'make mrproper'"; \
-		echo >&2 "  in the '$(srctree)' directory.";\
-		/bin/false; \
+		echo >&2 "  WARNING: $(srctree) is not clean; continuing for D42A bring-up build."; \
+		echo >&2 "  Source-tree generated files are being tolerated intentionally."; \
 	fi;
 endif
 

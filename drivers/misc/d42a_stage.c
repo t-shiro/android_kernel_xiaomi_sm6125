@@ -50,6 +50,7 @@ static DECLARE_DELAYED_WORK(d42a_diag_flush_work, NULL);
 static char d42a_diag_slots[D42A_DIAG_SLOTS][D42A_DIAG_STRIDE];
 static unsigned long d42a_diag_dirty;
 static bool d42a_diag_work_ready;
+static unsigned int d42a_diag_next_slot;
 
 enum d42a_tripwire_action {
 	D42A_TRIPWIRE_ACTION_BOOTLOADER = 0,
@@ -227,22 +228,17 @@ static void d42a_diag_flush_workfn(struct work_struct *work)
 
 void d42a_diag_cache(const char *fmt, ...)
 {
-#if 0
 	va_list ap;
 	char entry[D42A_DIAG_STRIDE];
-	unsigned int hash = 0;
 	unsigned long flags;
-	int slot, i;
+	int slot;
 
 	va_start(ap, fmt);
 	vscnprintf(entry, sizeof(entry), fmt, ap);
 	va_end(ap);
 
-	for (i = 0; entry[i]; i++)
-		hash = (hash * 33) ^ entry[i];
-	slot = hash % D42A_DIAG_SLOTS;
-
 	spin_lock_irqsave(&d42a_diag_lock, flags);
+	slot = d42a_diag_next_slot++ % D42A_DIAG_SLOTS;
 	memset(d42a_diag_slots[slot], 0, sizeof(d42a_diag_slots[slot]));
 	scnprintf(d42a_diag_slots[slot], sizeof(d42a_diag_slots[slot]),
 		  "DIAG:%s\n", entry);
@@ -252,13 +248,6 @@ void d42a_diag_cache(const char *fmt, ...)
 		pr_emerg("D42A: diag queued %s\n", entry);
 	}
 	spin_unlock_irqrestore(&d42a_diag_lock, flags);
-#else
-	/*
-	 * D42A: keep the DIAG:/cache plumbing nearby for future kernel refine
-	 * work, but disable it now that /cache is no longer a scratchpad.
-	 */
-	(void)fmt;
-#endif
 }
 EXPORT_SYMBOL_GPL(d42a_diag_cache);
 

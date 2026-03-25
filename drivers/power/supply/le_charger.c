@@ -334,11 +334,24 @@ int le_charger_get_typec_power_role(void)
 	return POWER_SUPPLY_TYPEC_PR_DUAL;
 }
 
+static bool le_charger_extcon_publish_enabled(struct le_charger *lechg)
+{
+	if (!lechg || !lechg->extcon)
+		return false;
+
+	if (!lechg->vbus_reg) {
+		pr_info("D42A: skipping le_charger extcon publish without vbus regulator\n");
+		return false;
+	}
+
+	return true;
+}
+
 static void le_charger_apply_device_mode(struct le_charger *lechg, bool enable)
 {
 	int ret;
 
-	if (!lechg || !lechg->extcon)
+	if (!le_charger_extcon_publish_enabled(lechg))
 		return;
 
 	ret = extcon_set_state_sync(lechg->extcon, EXTCON_USB, enable);
@@ -491,10 +504,12 @@ static int le_charger_switch_update(struct le_charger *lechg)
 		} else {
 			gpio_direction_output(lechg->gpio_pogo_en, 1);
 			gpio_direction_output(lechg->gpio_usb_en, 0);
-			extcon_set_state_sync(lechg->extcon,
-					EXTCON_USB, false);
-			extcon_set_state_sync(lechg->extcon,
-					EXTCON_USB_HOST, false);
+			if (le_charger_extcon_publish_enabled(lechg)) {
+				extcon_set_state_sync(lechg->extcon,
+						EXTCON_USB, false);
+				extcon_set_state_sync(lechg->extcon,
+						EXTCON_USB_HOST, false);
+			}
 		}
 		le_charger_otg_en_set(lechg, false);
 	}
@@ -512,7 +527,7 @@ static int le_charger_switch_update(struct le_charger *lechg)
 	}
 
 	/* Handle no tcpc */
-	if (!lechg->tcpc_dev) {
+	if (!lechg->tcpc_dev && le_charger_extcon_publish_enabled(lechg)) {
 		if (lechg->otg_in) {
 			extcon_set_state_sync(lechg->extcon,
 					EXTCON_USB_HOST, true);
@@ -758,6 +773,12 @@ static int le_charger_source_vbus_handle(struct le_charger *lechg,
 	int rc = 0;
 	bool otg_pwr_en = 0;
 	int otg_pwr_enabled = 0;
+
+	if (!lechg->vbus_reg) {
+		pr_info("D42A: %s skipping source-vbus event mv=%d ma=%d without vbus regulator\n",
+			__func__, vbus_state->mv, vbus_state->ma);
+		return 0;
+	}
 
 	otg_pwr_en = (vbus_state->mv) ? true : false;
 	otg_pwr_enabled = regulator_is_enabled(lechg->vbus_reg);
@@ -1353,6 +1374,8 @@ static int le_charger_probe(struct platform_device *pdev)
 	lechg->tcpc_dev = tcpc_dev_get_by_name("type_c_port0");
 	if (!lechg->tcpc_dev) {
 		pr_err("%s: Failed to get tcpc_dev\n", __func__);
+	} else if (!lechg->vbus_reg) {
+		pr_info("D42A: skipping le_charger TCPC notifier registration without vbus regulator\n");
 	} else {
 		lechg->nb.notifier_call = le_charger_tcp_notifer_call;
 //		rc = register_tcp_dev_notifier(lechg->tcpc_dev, &lechg->nb,

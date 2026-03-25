@@ -67,14 +67,6 @@ static int ufs_qcom_set_dme_vs_core_clk_ctrl_clear_div(struct ufs_hba *hba,
 						       u32 clk_40ns_cycles);
 static void ufs_qcom_pm_qos_suspend(struct ufs_qcom_host *host);
 
-static bool ufs_qcom_is_lenovo_p500(void)
-{
-	return of_machine_is_compatible("lenovo,p500-evt") ||
-	       of_machine_is_compatible("lenovo,p500-dvt1") ||
-	       of_machine_is_compatible("lenovo,p500-dvt2") ||
-	       of_machine_is_compatible("lenovo,p500-pvt1");
-}
-
 static void ufs_qcom_dump_regs(struct ufs_hba *hba, int offset, int len,
 		char *prefix)
 {
@@ -1189,13 +1181,6 @@ static int ufs_qcom_bus_register(struct ufs_qcom_host *host)
 	struct platform_device *pdev = to_platform_device(dev);
 	struct device_node *np = dev->of_node;
 
-	if (ufs_qcom_is_lenovo_p500()) {
-		d42a_stage_write(D42A_STAGE_UFS_BUS_SKIP_P500);
-		dev_warn(dev, "%s: skipping bus scaling on Lenovo p500 bring-up\n",
-			 __func__);
-		return 0;
-	}
-
 	bus_pdata = msm_bus_cl_get_pdata(pdev);
 	if (!bus_pdata) {
 		dev_err(dev, "%s: failed to get bus vectors\n", __func__);
@@ -1274,7 +1259,7 @@ static void ufs_qcom_dev_ref_clk_ctrl(struct ufs_qcom_host *host, bool enable)
 		writel_relaxed(temp, host->dev_ref_clk_ctrl_mmio);
 
 		/* ensure that ref_clk is enabled/disabled before we return */
-		wmb();
+		readl(host->dev_ref_clk_ctrl_mmio);
 
 		/*
 		 * If we call hibern8 exit after this, we need to make sure that
@@ -1473,9 +1458,9 @@ static void ufs_qcom_advertise_quirks(struct ufs_hba *hba)
 	if (host->disable_lpm)
 		hba->quirks |= UFSHCD_QUIRK_BROKEN_AUTO_HIBERN8;
 	/*
-	 * Inline crypto is currently broken with ufs-qcom at least because the
-	 * device tree doesn't include the crypto registers.  There are likely
-	 * to be other issues that will need to be addressed too.
+	 * Keep inline crypto disabled for bring-up. This tree enables UFS
+	 * crypto support in defconfig, but the D-42A device tree still doesn't
+	 * provide the required crypto register description.
 	 */
 	hba->quirks |= UFSHCD_QUIRK_BROKEN_CRYPTO;
 }
@@ -1973,7 +1958,7 @@ static void ufs_qcom_parse_lpm(struct ufs_qcom_host *host)
 {
 	struct device_node *node = host->hba->dev->of_node;
 
-	host->disable_lpm = true;
+	host->disable_lpm = of_property_read_bool(node, "qcom,disable-lpm");
 	if (host->disable_lpm)
 		pr_info("%s: will disable all LPM modes\n", __func__);
 }
