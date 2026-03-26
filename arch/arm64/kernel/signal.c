@@ -67,6 +67,12 @@ struct rt_sigframe_user_layout {
 	unsigned long end_offset;
 };
 
+static bool d42a_trace_sig_task(void)
+{
+	return !strncmp(current->comm, "sh", 2) ||
+		!strcmp(current->comm, "linker64");
+}
+
 #define BASE_SIGFRAME_SIZE round_up(sizeof(struct rt_sigframe), 16)
 #define TERMINATOR_SIZE round_up(sizeof(struct _aarch64_ctx), 16)
 #define EXTRA_CONTEXT_SIZE round_up(sizeof(struct extra_context), 16)
@@ -398,12 +404,21 @@ static int restore_sigframe(struct pt_regs *regs,
 	if (err == 0)
 		err = restore_fpsimd_context(user.fpsimd);
 
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG restore_sigframe pid=%d comm=%s err=%d pc=%016llx sp=%016llx pstate=%016llx lr=%016llx x0=%016llx\n",
+			task_pid_nr(current), current->comm, err, regs->pc,
+			regs->sp, regs->pstate, regs->regs[30], regs->regs[0]);
+
 	return err;
 }
 
 asmlinkage long sys_rt_sigreturn(struct pt_regs *regs)
 {
 	struct rt_sigframe __user *frame;
+
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG rt_sigreturn_enter pid=%d comm=%s pc=%016llx sp=%016llx\n",
+			task_pid_nr(current), current->comm, regs->pc, regs->sp);
 
 	/* Always make any pending restarted system calls return -EINTR */
 	current->restart_block.fn = do_no_restart_syscall;
@@ -425,6 +440,10 @@ asmlinkage long sys_rt_sigreturn(struct pt_regs *regs)
 
 	if (restore_altstack(&frame->uc.uc_stack))
 		goto badframe;
+
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG rt_sigreturn_exit pid=%d comm=%s ret=%016llx pc=%016llx sp=%016llx\n",
+			task_pid_nr(current), current->comm, regs->regs[0], regs->pc, regs->sp);
 
 	return regs->regs[0];
 
@@ -574,18 +593,24 @@ static void setup_return(struct pt_regs *regs, struct k_sigaction *ka,
 			 struct rt_sigframe_user_layout *user, int usig)
 {
 	__sigrestore_t sigtramp;
+	bool use_restorer;
 
 	regs->regs[0] = usig;
 	regs->sp = (unsigned long)user->sigframe;
 	regs->regs[29] = (unsigned long)&user->next_frame->fp;
 	regs->pc = (unsigned long)ka->sa.sa_handler;
 
-	if (ka->sa.sa_flags & SA_RESTORER)
+	use_restorer = ka->sa.sa_flags & SA_RESTORER;
+	if (use_restorer)
 		sigtramp = ka->sa.sa_restorer;
 	else
 		sigtramp = VDSO_SYMBOL(current->mm->context.vdso, sigtramp);
 
 	regs->regs[30] = (unsigned long)sigtramp;
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG setup_return pid=%d comm=%s sig=%d handler=%016llx tramp=%016llx restorer=%d\n",
+			task_pid_nr(current), current->comm, usig, regs->pc, regs->regs[30],
+			use_restorer);
 }
 
 static int setup_rt_frame(int usig, struct ksignal *ksig, sigset_t *set,
@@ -678,6 +703,11 @@ static void do_signal(struct pt_regs *regs)
 	struct ksignal ksig;
 	bool syscall = in_syscall(regs);
 
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG do_signal_enter pid=%d comm=%s syscall=%d pc=%016llx sp=%016llx x0=%016llx x8=%016llx\n",
+			task_pid_nr(current), current->comm, syscall, regs->pc,
+			regs->sp, regs->regs[0], regs->regs[8]);
+
 	/*
 	 * If we were from a system call, check for system call restarting...
 	 */
@@ -711,6 +741,10 @@ static void do_signal(struct pt_regs *regs)
 	 * the debugger may change all of our registers.
 	 */
 	if (get_signal(&ksig)) {
+		if (d42a_trace_sig_task())
+			pr_info("D42A_SIG do_signal_deliver pid=%d comm=%s sig=%d ka_flags=%lx pc=%016llx x0=%016llx\n",
+				task_pid_nr(current), current->comm, ksig.sig,
+				ksig.ka.sa.sa_flags, regs->pc, regs->regs[0]);
 		/*
 		 * Depending on the signal settings, we may need to revert the
 		 * decision to restart the system call, but skip this if a
@@ -726,6 +760,10 @@ static void do_signal(struct pt_regs *regs)
 		}
 
 		handle_signal(&ksig, regs);
+		if (d42a_trace_sig_task())
+			pr_info("D42A_SIG do_signal_after_handle pid=%d comm=%s pc=%016llx sp=%016llx x0=%016llx lr=%016llx\n",
+				task_pid_nr(current), current->comm, regs->pc,
+				regs->sp, regs->regs[0], regs->regs[30]);
 		return;
 	}
 
@@ -740,6 +778,10 @@ static void do_signal(struct pt_regs *regs)
 	}
 
 	restore_saved_sigmask();
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG do_signal_exit pid=%d comm=%s pc=%016llx sp=%016llx x0=%016llx\n",
+			task_pid_nr(current), current->comm, regs->pc,
+			regs->sp, regs->regs[0]);
 }
 
 asmlinkage void do_notify_resume(struct pt_regs *regs,
@@ -751,6 +793,10 @@ asmlinkage void do_notify_resume(struct pt_regs *regs,
 	 * Update the trace code with the current status.
 	 */
 	trace_hardirqs_off();
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG do_notify_resume_enter pid=%d comm=%s flags=%08x pc=%016llx sp=%016llx\n",
+			task_pid_nr(current), current->comm, thread_flags,
+			regs->pc, regs->sp);
 
 	do {
 		/* Check valid user FS if needed */
@@ -779,4 +825,9 @@ asmlinkage void do_notify_resume(struct pt_regs *regs,
 		local_irq_disable();
 		thread_flags = READ_ONCE(current_thread_info()->flags);
 	} while (thread_flags & _TIF_WORK_MASK);
+
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG do_notify_resume_exit pid=%d comm=%s flags=%08x pc=%016llx sp=%016llx\n",
+			task_pid_nr(current), current->comm, thread_flags,
+			regs->pc, regs->sp);
 }

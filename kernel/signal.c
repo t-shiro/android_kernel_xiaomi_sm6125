@@ -63,6 +63,12 @@ static struct kmem_cache *sigqueue_cachep;
 
 int print_fatal_signals __read_mostly;
 
+static bool d42a_trace_sig_task(void)
+{
+	return !strncmp(current->comm, "sh", 2) ||
+		!strcmp(current->comm, "linker64");
+}
+
 static void __user *sig_handler(struct task_struct *t, int sig)
 {
 	return t->sighand->action[sig - 1].sa.sa_handler;
@@ -3865,6 +3871,9 @@ static int sigsuspend(sigset_t *set)
 		__set_current_state(TASK_INTERRUPTIBLE);
 		schedule();
 	}
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG sigsuspend_wake pid=%d comm=%s\n",
+			task_pid_nr(current), current->comm);
 	set_restore_sigmask();
 	return -ERESTARTNOHAND;
 }
@@ -3878,6 +3887,11 @@ static int sigsuspend(sigset_t *set)
 SYSCALL_DEFINE2(rt_sigsuspend, sigset_t __user *, unewset, size_t, sigsetsize)
 {
 	sigset_t newset;
+	long ret;
+
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG rt_sigsuspend_enter pid=%d comm=%s sigsetsize=%zu\n",
+			task_pid_nr(current), current->comm, sigsetsize);
 
 	/* XXX: Don't preclude handling different sized sigset_t's.  */
 	if (sigsetsize != sizeof(sigset_t))
@@ -3885,7 +3899,11 @@ SYSCALL_DEFINE2(rt_sigsuspend, sigset_t __user *, unewset, size_t, sigsetsize)
 
 	if (copy_from_user(&newset, unewset, sizeof(newset)))
 		return -EFAULT;
-	return sigsuspend(&newset);
+	ret = sigsuspend(&newset);
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG rt_sigsuspend_exit pid=%d comm=%s ret=%ld\n",
+			task_pid_nr(current), current->comm, ret);
+	return ret;
 }
  
 #ifdef CONFIG_COMPAT

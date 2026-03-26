@@ -30,6 +30,12 @@
 
 #include "internal.h"
 
+static bool d42a_trace_mremap_task(void)
+{
+	return !strncmp(current->comm, "sh", 2) ||
+		!strcmp(current->comm, "linker64");
+}
+
 static pud_t *get_old_pud(struct mm_struct *mm, unsigned long addr)
 {
 	pgd_t *pgd;
@@ -774,6 +780,11 @@ SYSCALL_DEFINE5(mremap, unsigned long, addr, unsigned long, old_len,
 	struct vm_userfaultfd_ctx uf = NULL_VM_UFFD_CTX;
 	LIST_HEAD(uf_unmap_early);
 	LIST_HEAD(uf_unmap);
+
+	if (d42a_trace_mremap_task())
+		pr_info("D42A_MM mremap current=%s[%d] mm=%px addr=%lx old_len=%lx new_len=%lx flags=%lx new_addr=%lx\n",
+			current->comm, task_pid_nr(current), mm, addr, old_len,
+			new_len, flags, new_addr);
 
 	addr = untagged_addr(addr);
 

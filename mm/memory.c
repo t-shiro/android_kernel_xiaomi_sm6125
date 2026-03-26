@@ -81,6 +81,21 @@
 
 #include "internal.h"
 
+static bool d42a_trace_mm_owner(struct mm_struct *mm)
+{
+	struct task_struct *owner;
+	bool ret = false;
+
+	rcu_read_lock();
+	owner = rcu_dereference(mm->owner);
+	if (owner)
+		ret = !strncmp(owner->comm, "sh", 2) ||
+			!strcmp(owner->comm, "linker64");
+	rcu_read_unlock();
+
+	return ret;
+}
+
 #if defined(LAST_CPUPID_NOT_IN_PAGE_FLAGS) && !defined(CONFIG_COMPILE_TEST)
 #warning Unfortunate NUMA and NUMA Balancing config, growing page-frame for last_cpupid.
 #endif
@@ -1064,12 +1079,19 @@ static unsigned long zap_pte_range(struct mmu_gather *tlb,
 				struct zap_details *details)
 {
 	struct mm_struct *mm = tlb->mm;
+	unsigned long trace_start = addr;
 	int force_flush = 0;
 	int rss[NR_MM_COUNTERS];
 	spinlock_t *ptl;
 	pte_t *start_pte;
 	pte_t *pte;
 	swp_entry_t entry;
+	int trace_count = 0;
+
+	if (d42a_trace_mm_owner(mm))
+		pr_info("D42A_ZAP zap_pte_range current=%s[%d] mm=%px vma=%lx-%lx range=%lx-%lx flags=%lx\n",
+			current->comm, task_pid_nr(current), mm, vma->vm_start,
+			vma->vm_end, trace_start, end, vma->vm_flags);
 
 	tlb_remove_check_page_size_change(tlb, PAGE_SIZE);
 again:
@@ -1102,6 +1124,12 @@ again:
 			}
 			ptent = ptep_get_and_clear_full(mm, addr, pte,
 							tlb->fullmm);
+			if (d42a_trace_mm_owner(mm) && trace_count < 8) {
+				pr_info("D42A_ZAP clear_pte current=%s[%d] mm=%px addr=%lx ptent=%016llx\n",
+					current->comm, task_pid_nr(current), mm,
+					addr, pte_val(ptent));
+				trace_count++;
+			}
 			tlb_remove_tlb_entry(tlb, pte, addr);
 			if (unlikely(!page))
 				continue;
@@ -1287,6 +1315,11 @@ void unmap_page_range(struct mmu_gather *tlb,
 	pgd_t *pgd;
 	unsigned long next;
 
+	if (d42a_trace_mm_owner(vma->vm_mm))
+		pr_info("D42A_ZAP unmap_page_range current=%s[%d] mm=%px vma=%lx-%lx range=%lx-%lx flags=%lx\n",
+			current->comm, task_pid_nr(current), vma->vm_mm,
+			vma->vm_start, vma->vm_end, addr, end, vma->vm_flags);
+
 	BUG_ON(addr >= end);
 	tlb_start_vma(tlb, vma);
 	pgd = pgd_offset(vma->vm_mm, addr);
@@ -1388,6 +1421,11 @@ void zap_page_range(struct vm_area_struct *vma, unsigned long start,
 	struct mmu_gather tlb;
 	unsigned long end = start + size;
 
+	if (d42a_trace_mm_owner(mm))
+		pr_info("D42A_CALL zap_page_range current=%s[%d] mm=%px vma=%lx-%lx start=%lx end=%lx\n",
+			current->comm, task_pid_nr(current), mm, vma->vm_start,
+			vma->vm_end, start, end);
+
 	lru_add_drain();
 	tlb_gather_mmu(&tlb, mm, start, end);
 	update_hiwater_rss(mm);
@@ -1413,6 +1451,11 @@ static void zap_page_range_single(struct vm_area_struct *vma, unsigned long addr
 	struct mm_struct *mm = vma->vm_mm;
 	struct mmu_gather tlb;
 	unsigned long end = address + size;
+
+	if (d42a_trace_mm_owner(mm))
+		pr_info("D42A_CALL zap_page_range_single current=%s[%d] mm=%px vma=%lx-%lx start=%lx end=%lx details=%px\n",
+			current->comm, task_pid_nr(current), mm, vma->vm_start,
+			vma->vm_end, address, end, details);
 
 	lru_add_drain();
 	tlb_gather_mmu(&tlb, mm, address, end);

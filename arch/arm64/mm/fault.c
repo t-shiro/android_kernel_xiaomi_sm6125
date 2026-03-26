@@ -32,6 +32,7 @@
 #include <linux/perf_event.h>
 #include <linux/preempt.h>
 #include <linux/hugetlb.h>
+#include <linux/string.h>
 
 #include <asm/bug.h>
 #include <asm/cmpxchg.h>
@@ -59,6 +60,34 @@ struct fault_info {
 };
 
 static const struct fault_info fault_info[];
+
+static bool d42a_trace_sig_task(void)
+{
+	return !strncmp(current->comm, "sh", 2) ||
+		!strcmp(current->comm, "linker64");
+}
+
+static void d42a_trace_vma_addr(const char *tag, unsigned long addr)
+{
+	struct vm_area_struct *vma;
+
+	if (!current->mm)
+		return;
+
+	down_read(&current->mm->mmap_sem);
+	vma = find_vma(current->mm, addr);
+	if (!vma) {
+		pr_info("D42A_SIG vma_%s pid=%d addr=%016lx none\n",
+			tag, task_pid_nr(current), addr);
+		goto out;
+	}
+
+	pr_info("D42A_SIG vma_%s pid=%d addr=%016lx range=%016lx-%016lx flags=%08lx file=%s\n",
+		tag, task_pid_nr(current), addr, vma->vm_start, vma->vm_end,
+		vma->vm_flags, vma->vm_file ? vma->vm_file->f_path.dentry->d_name.name : "-");
+out:
+	up_read(&current->mm->mmap_sem);
+}
 
 static inline const struct fault_info *esr_to_fault_info(unsigned int esr)
 {
@@ -484,6 +513,11 @@ retry:
 	fault = __do_page_fault(mm, addr, mm_flags, vm_flags, tsk);
 	major |= fault & VM_FAULT_MAJOR;
 
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG do_page_fault_result pid=%d comm=%s addr=%016lx esr=%08x fault=%x major=%d mm_flags=%x vm_flags=%lx\n",
+			task_pid_nr(current), current->comm, addr, esr, fault,
+			major ? 1 : 0, mm_flags, vm_flags);
+
 	if (fault_signal_pending(fault, regs)) {
 		if (!user_mode(regs))
 			goto no_context;
@@ -761,6 +795,23 @@ asmlinkage void __exception do_mem_abort(unsigned long addr, unsigned int esr,
 	const struct fault_info *inf = esr_to_fault_info(esr);
 	struct siginfo info;
 
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG el0_mem_abort pid=%d comm=%s esr=%08x pc=%016llx sp=%016llx far=%016lx inf=%s\n",
+			task_pid_nr(current), current->comm, esr, regs->pc,
+			regs->sp, addr, inf->name);
+
+	if (d42a_trace_sig_task()) {
+		pr_info("D42A_SIG el0_mem_abort_ctx pid=%d ppid=%d mm=%px active_mm=%px\n",
+			task_pid_nr(current), task_pid_nr(current->real_parent),
+			current->mm, current->active_mm);
+		d42a_trace_vma_addr("pc", regs->pc);
+		d42a_trace_vma_addr("sp", regs->sp);
+		d42a_trace_vma_addr("far", addr);
+		show_pte(regs->pc);
+		if (addr != regs->pc)
+			show_pte(addr);
+	}
+
 	if (!inf->fn(addr, esr, regs))
 		return;
 
@@ -808,6 +859,11 @@ asmlinkage void __exception do_sp_pc_abort(unsigned long addr,
 {
 	struct siginfo info;
 	struct task_struct *tsk = current;
+
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG el0_sp_pc_abort pid=%d comm=%s esr=%08x pc=%016llx sp=%016llx far=%016lx\n",
+			task_pid_nr(current), current->comm, esr, regs->pc,
+			regs->sp, addr);
 
 	if (user_mode(regs)) {
 		if (!is_ttbr0_addr(instruction_pointer(regs)))

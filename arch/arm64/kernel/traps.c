@@ -36,6 +36,7 @@
 #include <linux/syscalls.h>
 #include <linux/mm_types.h>
 #include <linux/kasan.h>
+#include <linux/string.h>
 
 #include <asm/atomic.h>
 #include <asm/barrier.h>
@@ -59,6 +60,12 @@ static const char *handler[]= {
 	"FIQ",
 	"Error"
 };
+
+static bool d42a_trace_sig_task(void)
+{
+	return !strncmp(current->comm, "sh", 2) ||
+		!strcmp(current->comm, "linker64");
+}
 
 int show_unhandled_signals = 0;
 
@@ -397,6 +404,11 @@ void arm64_notify_segfault(struct pt_regs *regs, unsigned long addr)
 asmlinkage void __exception do_undefinstr(struct pt_regs *regs)
 {
 	void __user *pc = (void __user *)instruction_pointer(regs);
+
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG el0_undef pid=%d comm=%s pc=%016llx sp=%016llx pstate=%016llx\n",
+			task_pid_nr(current), current->comm, regs->pc, regs->sp,
+			regs->pstate);
 
 	/* check for AArch32 breakpoint instructions */
 	if (!aarch32_break_handler(regs))
@@ -755,6 +767,11 @@ asmlinkage void bad_el0_sync(struct pt_regs *regs, int reason, unsigned int esr)
 	siginfo_t info;
 	void __user *pc = (void __user *)instruction_pointer(regs);
 	console_verbose();
+
+	if (d42a_trace_sig_task())
+		pr_info("D42A_SIG bad_el0_sync pid=%d comm=%s reason=%d esr=%08x pc=%016llx sp=%016llx pstate=%016llx\n",
+			task_pid_nr(current), current->comm, reason, esr, regs->pc,
+			regs->sp, regs->pstate);
 
 	pr_crit("Bad EL0 synchronous exception detected on CPU%d, code 0x%08x -- %s\n",
 		smp_processor_id(), esr, esr_get_class_string(esr));

@@ -1774,6 +1774,14 @@ static void __free_slab(struct kmem_cache *s, struct page *page)
 		current->reclaim_state->reclaimed_slab += pages;
 	memcg_uncharge_slab(page, order, s);
 	kasan_alloc_pages(page, order);
+	/*
+	 * In the new struct page layout slab_cache overlaps with the
+	 * page-cache 'mapping' field at the same union offset.
+	 * free_pages_check_bad() rejects pages with mapping != NULL, so
+	 * we must clear slab_cache before returning the page to the buddy
+	 * allocator.
+	 */
+	page->slab_cache = NULL;
 	__free_pages(page, order);
 }
 
