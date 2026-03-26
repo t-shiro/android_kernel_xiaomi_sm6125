@@ -1238,6 +1238,7 @@ static void device_restart_work_hdlr(struct work_struct *work)
 int subsystem_restart_dev(struct subsys_device *dev)
 {
 	const char *name;
+	int restart_level;
 
 	if (!get_device(&dev->dev))
 		return -ENODEV;
@@ -1248,6 +1249,7 @@ int subsystem_restart_dev(struct subsys_device *dev)
 	}
 
 	name = dev->desc->name;
+	restart_level = dev->restart_level;
 
 	send_early_notifications(dev->early_notify);
 
@@ -1262,8 +1264,15 @@ int subsystem_restart_dev(struct subsys_device *dev)
 		return -EBUSY;
 	}
 
+	if (IS_ENABLED(CONFIG_MACH_LENOVO_D42A) &&
+	    restart_level == RESET_SOC && !strcmp(name, "modem")) {
+		pr_warn("D42A_SSR downgrading %s restart_level SYSTEM->RELATED for bring-up stability\n",
+			name);
+		restart_level = RESET_SUBSYS_COUPLED;
+	}
+
 	pr_info("Restart sequence requested for %s, restart_level = %s.\n",
-		name, restart_levels[dev->restart_level]);
+		name, restart_levels[restart_level]);
 
 	if (disable_restart_work == DISABLE_SSR) {
 		pr_warn("subsys-restart: Ignoring restart request for %s\n",
@@ -1271,7 +1280,7 @@ int subsystem_restart_dev(struct subsys_device *dev)
 		return 0;
 	}
 
-	switch (dev->restart_level) {
+	switch (restart_level) {
 
 	case RESET_SUBSYS_COUPLED:
 		__subsystem_restart_dev(dev);

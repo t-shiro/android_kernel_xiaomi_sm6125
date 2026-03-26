@@ -1331,6 +1331,13 @@ static void expire_timers(struct timer_base *base, struct hlist_head *head)
 		fn = timer->function;
 		data = timer->data;
 
+		if (WARN_ON_ONCE(!fn)) {
+			pr_err("D42A_TIMER null callback timer=%px data=%016lx flags=%08x expires=%016lx cpu=%u\n",
+			       timer, data, timer->flags, timer->expires, base->cpu);
+			base->running_timer = NULL;
+			continue;
+		}
+
 		if (timer->flags & TIMER_IRQSAFE) {
 			raw_spin_unlock(&base->lock);
 			call_timer_fn(timer, fn, data);

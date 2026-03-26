@@ -339,6 +339,11 @@ static bool le_charger_extcon_publish_enabled(struct le_charger *lechg)
 	if (!lechg || !lechg->extcon)
 		return false;
 
+	if (IS_ENABLED(CONFIG_MACH_LENOVO_D42A)) {
+		pr_warn_once("D42A: disabling le_charger extcon publish during bring-up\n");
+		return false;
+	}
+
 	if (!lechg->vbus_reg) {
 		pr_info("D42A: skipping le_charger extcon publish without vbus regulator\n");
 		return false;

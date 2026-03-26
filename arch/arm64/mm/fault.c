@@ -70,6 +70,7 @@ static bool d42a_trace_sig_task(void)
 static void d42a_trace_vma_addr(const char *tag, unsigned long addr)
 {
 	struct vm_area_struct *vma;
+	const char *file = "-";
 
 	if (!current->mm)
 		return;
@@ -82,9 +83,12 @@ static void d42a_trace_vma_addr(const char *tag, unsigned long addr)
 		goto out;
 	}
 
+	if (vma->vm_file)
+		file = vma->vm_file->f_path.dentry->d_name.name;
+
 	pr_info("D42A_SIG vma_%s pid=%d addr=%016lx range=%016lx-%016lx flags=%08lx file=%s\n",
 		tag, task_pid_nr(current), addr, vma->vm_start, vma->vm_end,
-		vma->vm_flags, vma->vm_file ? vma->vm_file->f_path.dentry->d_name.name : "-");
+		vma->vm_flags, file);
 out:
 	up_read(&current->mm->mmap_sem);
 }
@@ -513,7 +517,9 @@ retry:
 	fault = __do_page_fault(mm, addr, mm_flags, vm_flags, tsk);
 	major |= fault & VM_FAULT_MAJOR;
 
-	if (d42a_trace_sig_task())
+	if (d42a_trace_sig_task() &&
+	    (fault & (VM_FAULT_ERROR | VM_FAULT_BADMAP |
+		      VM_FAULT_BADACCESS | VM_FAULT_RETRY)))
 		pr_info("D42A_SIG do_page_fault_result pid=%d comm=%s addr=%016lx esr=%08x fault=%x major=%d mm_flags=%x vm_flags=%lx\n",
 			task_pid_nr(current), current->comm, addr, esr, fault,
 			major ? 1 : 0, mm_flags, vm_flags);
@@ -795,12 +801,13 @@ asmlinkage void __exception do_mem_abort(unsigned long addr, unsigned int esr,
 	const struct fault_info *inf = esr_to_fault_info(esr);
 	struct siginfo info;
 
-	if (d42a_trace_sig_task())
+	if (!inf->fn(addr, esr, regs))
+		return;
+
+	if (d42a_trace_sig_task()) {
 		pr_info("D42A_SIG el0_mem_abort pid=%d comm=%s esr=%08x pc=%016llx sp=%016llx far=%016lx inf=%s\n",
 			task_pid_nr(current), current->comm, esr, regs->pc,
 			regs->sp, addr, inf->name);
-
-	if (d42a_trace_sig_task()) {
 		pr_info("D42A_SIG el0_mem_abort_ctx pid=%d ppid=%d mm=%px active_mm=%px\n",
 			task_pid_nr(current), task_pid_nr(current->real_parent),
 			current->mm, current->active_mm);
@@ -811,9 +818,6 @@ asmlinkage void __exception do_mem_abort(unsigned long addr, unsigned int esr,
 		if (addr != regs->pc)
 			show_pte(addr);
 	}
-
-	if (!inf->fn(addr, esr, regs))
-		return;
 
 	pr_alert("Unhandled fault: %s (0x%08x) at 0x%016lx\n",
 		 inf->name, esr, addr);

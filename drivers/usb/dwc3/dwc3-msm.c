@@ -70,6 +70,11 @@ static bool d42a_is_lenovo_p500(void)
 	       of_machine_is_compatible("lenovo,p500-pvt1");
 }
 
+static bool d42a_skip_extcon_property_reads(void)
+{
+	return d42a_is_lenovo_p500();
+}
+
 /* AHB2PHY register offsets */
 #define PERIPH_SS_AHB2PHY_TOP_CFG 0x10
 
@@ -2066,7 +2071,10 @@ static void dwc3_msm_notify_event(struct dwc3 *dwc, unsigned int event,
 
 		atomic_set(&dwc->in_lpm, 0);
 
-		if (mdwc->extcon &&
+		if (d42a_skip_extcon_property_reads()) {
+			dwc->gadget.is_selfpowered = 0;
+			d42a_diag_cache("dwc3.ext skip_conndone_prop");
+		} else if (mdwc->extcon &&
 			!extcon_get_property(mdwc->extcon[mdwc->ext_idx].edev,
 					EXTCON_USB,
 					EXTCON_PROP_USB_TYPEC_MED_HIGH_CURRENT,
@@ -3167,11 +3175,13 @@ static void dwc3_resume_work(struct work_struct *w)
 	if (edev && extcon_get_state(edev, extcon_id)) {
 		dwc->maximum_speed = dwc->max_hw_supp_speed;
 
-		ret = extcon_get_property(edev, extcon_id,
-				EXTCON_PROP_USB_SS, &val);
+		if (!d42a_skip_extcon_property_reads()) {
+			ret = extcon_get_property(edev, extcon_id,
+					EXTCON_PROP_USB_SS, &val);
 
-		if (!ret && val.intval == 0)
-			dwc->maximum_speed = USB_SPEED_HIGH;
+			if (!ret && val.intval == 0)
+				dwc->maximum_speed = USB_SPEED_HIGH;
+		}
 
 		if (mdwc->override_usb_speed &&
 			mdwc->override_usb_speed <= dwc->maximum_speed) {
@@ -3191,14 +3201,14 @@ static void dwc3_resume_work(struct work_struct *w)
 			mdwc->typec_orientation = val.intval ?
 					ORIENTATION_CC2 : ORIENTATION_CC1;
 
-		dbg_event(0xFF, "cc_state", mdwc->typec_orientation);
-
 		ret = extcon_get_property(edev, extcon_id,
 				EXTCON_PROP_USB_TYPEC_MED_HIGH_CURRENT, &val);
 		if (!ret)
 			dwc->gadget.is_selfpowered = val.intval;
 		else
 			dwc->gadget.is_selfpowered = 0;
+
+		dbg_event(0xFF, "cc_state", mdwc->typec_orientation);
 	}
 
 	/*
