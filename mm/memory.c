@@ -83,17 +83,7 @@
 
 static bool d42a_trace_mm_owner(struct mm_struct *mm)
 {
-	struct task_struct *owner;
-	bool ret = false;
-
-	rcu_read_lock();
-	owner = rcu_dereference(mm->owner);
-	if (owner)
-		ret = !strncmp(owner->comm, "sh", 2) ||
-			!strcmp(owner->comm, "linker64");
-	rcu_read_unlock();
-
-	return ret;
+	return false;
 }
 
 #if defined(LAST_CPUPID_NOT_IN_PAGE_FLAGS) && !defined(CONFIG_COMPILE_TEST)

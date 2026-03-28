@@ -69,8 +69,7 @@ struct rt_sigframe_user_layout {
 
 static bool d42a_trace_sig_task(void)
 {
-	return !strncmp(current->comm, "sh", 2) ||
-		!strcmp(current->comm, "linker64");
+	return false;
 }
 
 #define BASE_SIGFRAME_SIZE round_up(sizeof(struct rt_sigframe), 16)

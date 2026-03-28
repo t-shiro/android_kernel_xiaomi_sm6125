@@ -56,8 +56,7 @@
 
 static bool d42a_trace_mm_syscall_task(void)
 {
-	return !strncmp(current->comm, "sh", 2) ||
-		!strcmp(current->comm, "linker64");
+	return false;
 }
 
 #ifndef arch_mmap_check

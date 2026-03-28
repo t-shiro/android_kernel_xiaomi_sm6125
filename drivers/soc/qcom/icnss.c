@@ -974,6 +974,7 @@ static int icnss_driver_event_server_arrive(void *data)
 	set_bit(ICNSS_WLFW_EXISTS, &penv->state);
 	clear_bit(ICNSS_FW_DOWN, &penv->state);
 	icnss_ignore_fw_timeout(false);
+	icnss_pr_err("D42A_WIFI SERVER_ARRIVE state=0x%lx\n", penv->state);
 
 	if (test_bit(ICNSS_WLFW_CONNECTED, &penv->state)) {
 		icnss_pr_err("QMI Server already in Connected State\n");
@@ -983,6 +984,8 @@ static int icnss_driver_event_server_arrive(void *data)
 	ret = icnss_connect_to_fw_server(penv, data);
 	if (ret)
 		goto fail;
+	icnss_pr_err("D42A_WIFI SERVER_ARRIVE connected state=0x%lx\n",
+		     penv->state);
 
 	set_bit(ICNSS_WLFW_CONNECTED, &penv->state);
 
@@ -996,6 +999,8 @@ static int icnss_driver_event_server_arrive(void *data)
 	ret = icnss_hw_power_on(penv);
 	if (ret)
 		goto clear_server;
+	icnss_pr_err("D42A_WIFI SERVER_ARRIVE power_on ok state=0x%lx\n",
+		     penv->state);
 
 	ret = wlfw_ind_register_send_sync_msg(penv);
 	if (ret < 0) {
@@ -1006,6 +1011,8 @@ static int icnss_driver_event_server_arrive(void *data)
 		ignore_assert = true;
 		goto err_power_on;
 	}
+	icnss_pr_err("D42A_WIFI SERVER_ARRIVE ind_register ok state=0x%lx\n",
+		     penv->state);
 
 	if (!penv->msa_va) {
 		icnss_pr_err("Invalid MSA address\n");
@@ -1018,6 +1025,8 @@ static int icnss_driver_event_server_arrive(void *data)
 		ignore_assert = true;
 		goto err_power_on;
 	}
+	icnss_pr_err("D42A_WIFI SERVER_ARRIVE msa_mem_info ok regions=%d state=0x%lx\n",
+		     penv->nr_mem_region, penv->state);
 
 	if (!test_bit(ICNSS_MSA0_ASSIGNED, &penv->state)) {
 		ret = icnss_assign_msa_perm_all(penv,
@@ -1032,12 +1041,16 @@ static int icnss_driver_event_server_arrive(void *data)
 		ignore_assert = true;
 		goto err_setup_msa;
 	}
+	icnss_pr_err("D42A_WIFI SERVER_ARRIVE msa_ready ok state=0x%lx\n",
+		     penv->state);
 
 	ret = wlfw_cap_send_sync_msg(penv);
 	if (ret < 0) {
 		ignore_assert = true;
 		goto err_setup_msa;
 	}
+	icnss_pr_err("D42A_WIFI SERVER_ARRIVE cap ok state=0x%lx\n",
+		     penv->state);
 
 	wlfw_dynamic_feature_mask_send_sync_msg(penv,
 						dynamic_feature_mask);
@@ -1216,6 +1229,9 @@ static int icnss_driver_event_fw_ready_ind(void *data)
 		complete(&penv->notif_complete);
 
 	icnss_pr_info("WLAN FW is ready: 0x%lx\n", penv->state);
+	icnss_pr_err("D42A_WIFI FW_READY state=0x%lx ops=%ps pdev=%s\n",
+		     penv->state, penv->ops,
+		     penv->pdev ? dev_name(&penv->pdev->dev) : "<none>");
 
 	icnss_hw_power_off(penv);
 
@@ -1256,6 +1272,11 @@ static int icnss_driver_event_register_driver(void *data)
 		return -EEXIST;
 
 	penv->ops = data;
+	icnss_pr_err("D42A_WIFI REGISTER_DRIVER state=0x%lx fw_ready=%d fw_down=%d ops=%ps\n",
+		     penv->state,
+		     test_bit(ICNSS_FW_READY, &penv->state),
+		     test_bit(ICNSS_FW_DOWN, &penv->state),
+		     penv->ops);
 
 	if (test_bit(SKIP_QMI, &quirks))
 		set_bit(ICNSS_FW_READY, &penv->state);
@@ -1267,7 +1288,7 @@ static int icnss_driver_event_register_driver(void *data)
 	}
 
 	if (!test_bit(ICNSS_FW_READY, &penv->state)) {
-		icnss_pr_dbg("FW is not ready yet, state: 0x%lx\n",
+		icnss_pr_err("D42A_WIFI REGISTER_DRIVER waiting for FW_READY state=0x%lx\n",
 			     penv->state);
 		goto out;
 	}
@@ -1283,6 +1304,8 @@ static int icnss_driver_event_register_driver(void *data)
 		if (ret != -EPROBE_DEFER)
 			break;
 	}
+	icnss_pr_err("D42A_WIFI REGISTER_DRIVER probe ret=%d probe_cnt=%d state=0x%lx\n",
+		     ret, probe_cnt, penv->state);
 	if (ret) {
 		icnss_pr_err("Driver probe failed: %d, state: 0x%lx, probe_cnt: %d\n",
 			     ret, penv->state, probe_cnt);
@@ -2112,7 +2135,8 @@ int __icnss_register_driver(struct icnss_driver_ops *ops,
 		goto out;
 	}
 
-	icnss_pr_dbg("Registering driver, state: 0x%lx\n", penv->state);
+	icnss_pr_err("D42A_WIFI __REGISTER_DRIVER state=0x%lx pdev=%s ops=%ps\n",
+		     penv->state, dev_name(&penv->pdev->dev), ops);
 
 	if (penv->ops) {
 		icnss_pr_err("Driver already registered\n");
@@ -2127,6 +2151,8 @@ int __icnss_register_driver(struct icnss_driver_ops *ops,
 
 	ret = icnss_driver_event_post(ICNSS_DRIVER_EVENT_REGISTER_DRIVER,
 				      0, ops);
+	icnss_pr_err("D42A_WIFI __REGISTER_DRIVER post ret=%d state=0x%lx\n",
+		     ret, penv->state);
 
 	if (ret == -EINTR)
 		ret = 0;

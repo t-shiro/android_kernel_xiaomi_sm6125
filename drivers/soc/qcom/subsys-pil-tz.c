@@ -857,8 +857,15 @@ static void log_failure_reason(const struct pil_tz_data *d)
 
 	smem_reason = qcom_smem_get(QCOM_SMEM_HOST_ANY, d->smem_id, &size);
 	if (IS_ERR(smem_reason) || !size) {
-		pr_err("%s SFR: (unknown, qcom_smem_get failed).\n",
-									name);
+		long err = IS_ERR(smem_reason) ? PTR_ERR(smem_reason) : 0;
+		u32 irq_status = d->irq_status ? __raw_readl(d->irq_status) : 0;
+		u32 err_status = d->err_status ? __raw_readl(d->err_status) : 0;
+		u32 err_status_spare =
+			d->err_status_spare ? __raw_readl(d->err_status_spare) : 0;
+
+		pr_err("%s SFR: qcom_smem_get failed err=%ld smem_id=%d size=%zu irq_status=0x%08x err_status=0x%08x err_status_spare=0x%08x.\n",
+		       name, err, d->smem_id, size, irq_status, err_status,
+		       err_status_spare);
 		return;
 	}
 	if (!smem_reason[0]) {
@@ -943,8 +950,13 @@ static void subsys_crash_shutdown(const struct subsys_desc *subsys)
 static irqreturn_t subsys_err_fatal_intr_handler (int irq, void *dev_id)
 {
 	struct pil_tz_data *d = subsys_to_data(dev_id);
+	u32 irq_status = d->irq_status ? __raw_readl(d->irq_status) : 0;
+	u32 err_status = d->err_status ? __raw_readl(d->err_status) : 0;
+	u32 err_status_spare =
+		d->err_status_spare ? __raw_readl(d->err_status_spare) : 0;
 
-	pr_err("Fatal error on %s!\n", d->subsys_desc.name);
+	pr_err("Fatal error on %s! irq_status=0x%08x err_status=0x%08x err_status_spare=0x%08x\n",
+	       d->subsys_desc.name, irq_status, err_status, err_status_spare);
 	if (subsys_get_crash_status(d->subsys)) {
 		pr_err("%s: Ignoring error fatal, restart in progress\n",
 							d->subsys_desc.name);
@@ -960,10 +972,15 @@ static irqreturn_t subsys_err_fatal_intr_handler (int irq, void *dev_id)
 static irqreturn_t subsys_wdog_bite_irq_handler(int irq, void *dev_id)
 {
 	struct pil_tz_data *d = subsys_to_data(dev_id);
+	u32 irq_status = d->irq_status ? __raw_readl(d->irq_status) : 0;
+	u32 err_status = d->err_status ? __raw_readl(d->err_status) : 0;
+	u32 err_status_spare =
+		d->err_status_spare ? __raw_readl(d->err_status_spare) : 0;
 
 	if (subsys_get_crash_status(d->subsys))
 		return IRQ_HANDLED;
-	pr_err("Watchdog bite received from %s!\n", d->subsys_desc.name);
+	pr_err("Watchdog bite received from %s! irq_status=0x%08x err_status=0x%08x err_status_spare=0x%08x\n",
+	       d->subsys_desc.name, irq_status, err_status, err_status_spare);
 
 	if (d->subsys_desc.system_debug)
 		panic("%s: System ramdump requested. Triggering device restart!\n",

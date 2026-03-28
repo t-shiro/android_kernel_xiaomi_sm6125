@@ -1970,14 +1970,6 @@ static struct platform_driver sde_rsc_platform_driver = {
 
 static int __init sde_rsc_register(void)
 {
-	if (of_machine_is_compatible("lenovo,p500-evt") ||
-	    of_machine_is_compatible("lenovo,p500-dvt1") ||
-	    of_machine_is_compatible("lenovo,p500-dvt2") ||
-	    of_machine_is_compatible("lenovo,p500-pvt1")) {
-		pr_warn("Skipping sde_rsc_register() on Lenovo p500 headless bring-up\n");
-		return 0;
-	}
-
 	return platform_driver_register(&sde_rsc_platform_driver);
 }
 

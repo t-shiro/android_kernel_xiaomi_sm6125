@@ -116,9 +116,15 @@ static int audio_notifer_get_default_service(int domain)
 	int service = NO_SERVICE;
 
 	/* initial service to connect per domain */
+	/* D42A: Use SSR instead of PDR for ADSP domain.
+	 * PDR depends on QMI service-notifier to track per-PD (avs/audio)
+	 * state on the ADSP, but the audio PD never transitions to UP on
+	 * this device. SSR tracks the whole ADSP subsystem via PIL and
+	 * correctly reports ADSP UP after firmware load.
+	 */
 	switch (domain) {
 	case AUDIO_NOTIFIER_ADSP_DOMAIN:
-		service = AUDIO_NOTIFIER_PDR_SERVICE;
+		service = AUDIO_NOTIFIER_SSR_SERVICE;
 		break;
 	case AUDIO_NOTIFIER_MODEM_DOMAIN:
 		service = AUDIO_NOTIFIER_SSR_SERVICE;

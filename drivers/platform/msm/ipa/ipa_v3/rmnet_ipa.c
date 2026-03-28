@@ -2528,6 +2528,14 @@ static struct notifier_block ipa3_rmt_mdm_ssr_notifier = {
 	.notifier_call = ipa3_rmt_mdm_ssr_notifier_cb,
 };
 
+static bool ipa3_is_d42a_bringup(void)
+{
+	return of_machine_is_compatible("lenovo,p500-evt") ||
+	       of_machine_is_compatible("lenovo,p500-dvt1") ||
+	       of_machine_is_compatible("lenovo,p500-dvt2") ||
+	       of_machine_is_compatible("lenovo,p500-pvt1");
+}
+
 
 static int get_ipa_rmnet_dts_configuration(struct platform_device *pdev,
 		struct ipa3_rmnet_plat_drv_res *ipa_rmnet_drv_res)
@@ -2538,6 +2546,10 @@ static int get_ipa_rmnet_dts_configuration(struct platform_device *pdev,
 	ipa_rmnet_drv_res->ipa_rmnet_ssr =
 			of_property_read_bool(pdev->dev.of_node,
 			"qcom,rmnet-ipa-ssr");
+	if (ipa3_is_d42a_bringup() && ipa_rmnet_drv_res->ipa_rmnet_ssr) {
+		pr_info("D42A: forcing rmnet IPA SSR support off for bring-up\n");
+		ipa_rmnet_drv_res->ipa_rmnet_ssr = false;
+	}
 	pr_info("IPA SSR support = %s\n",
 		ipa_rmnet_drv_res->ipa_rmnet_ssr ? "True" : "False");
 	ipa_rmnet_drv_res->is_platform_type_msm =

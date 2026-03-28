@@ -158,59 +158,13 @@ static void d42a_ensure_cache_node(void)
 static void d42a_diag_flush_copy(unsigned long dirty,
 				 char slots[D42A_DIAG_SLOTS][D42A_DIAG_STRIDE])
 {
-	static const char * const cache_candidates[] = {
-		"/dev/d42a_cache",
-		"/dev/block/by-name/cache",
-		"/dev/block/bootdevice/by-name/cache",
-		"/dev/sda12",
-	};
-	unsigned long wrote_mask = 0;
-	int i, slot;
-
+	(void)slots;
 	if (!dirty)
 		return;
 
-	d42a_ensure_cache_node();
-
-	for (i = 0; i < ARRAY_SIZE(cache_candidates); i++) {
-		struct file *file;
-		bool wrote_any = false;
-
-		file = filp_open(cache_candidates[i], O_RDWR | O_SYNC | O_LARGEFILE, 0);
-		if (IS_ERR(file))
-			continue;
-
-		for (slot = 0; slot < D42A_DIAG_SLOTS; slot++) {
-			loff_t pos;
-			ssize_t wrote;
-
-			if (!test_bit(slot, &dirty))
-				continue;
-			pos = D42A_DIAG_BASE + slot * D42A_DIAG_STRIDE;
-			wrote = kernel_write(file, slots[slot],
-					     D42A_DIAG_STRIDE, &pos);
-			if (wrote == D42A_DIAG_STRIDE) {
-				__set_bit(slot, &wrote_mask);
-				wrote_any = true;
-			}
-		}
-
-		if (wrote_any)
-			vfs_fsync(file, 0);
-		filp_close(file, NULL);
-
-		if ((dirty & ~wrote_mask) == 0)
-			break;
-	}
-
 	spin_lock(&d42a_diag_lock);
-	d42a_diag_dirty &= ~wrote_mask;
-	dirty = d42a_diag_dirty;
+	d42a_diag_dirty &= ~dirty;
 	spin_unlock(&d42a_diag_lock);
-
-	if (dirty)
-		pr_err("D42A: kernel diag cache flush failed dirty=0x%lx\n",
-		       dirty);
 }
 
 static void d42a_diag_flush_workfn(struct work_struct *work)

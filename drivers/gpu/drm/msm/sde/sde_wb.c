@@ -830,14 +830,6 @@ static struct platform_driver sde_wb_driver = {
 
 static int __init sde_wb_register(void)
 {
-	if (of_machine_is_compatible("lenovo,p500-evt") ||
-	    of_machine_is_compatible("lenovo,p500-dvt1") ||
-	    of_machine_is_compatible("lenovo,p500-dvt2") ||
-	    of_machine_is_compatible("lenovo,p500-pvt1")) {
-		pr_warn("Skipping sde_wb_register() on Lenovo p500 headless bring-up\n");
-		return 0;
-	}
-
 	return platform_driver_register(&sde_wb_driver);
 }
 

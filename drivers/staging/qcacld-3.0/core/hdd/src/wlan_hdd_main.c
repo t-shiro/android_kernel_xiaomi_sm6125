@@ -5066,6 +5066,8 @@ static QDF_STATUS hdd_register_interface(struct hdd_adapter *adapter, bool rtnl_
 		}
 	}
 	set_bit(NET_DEVICE_REGISTERED, &adapter->event_flags);
+	hdd_err("D42A_WIFI register_interface ok if=%s mode=%d rtnl=%d",
+		dev->name, adapter->device_mode, rtnl_held);
 
 	hdd_exit();
 
@@ -6274,6 +6276,11 @@ struct hdd_adapter *hdd_open_adapter(struct hdd_context *hdd_ctx, uint8_t sessio
 		return NULL;
 	}
 
+	hdd_err("D42A_WIFI open_adapter start mode=%d iface=%s intf_count=%d max=%d mac="
+		QDF_MAC_ADDR_FMT,
+		session_type, iface_name, hdd_ctx->current_intf_count,
+		hdd_ctx->max_intf_count, QDF_MAC_ADDR_REF(mac_addr));
+
 	status = hdd_check_for_existing_macaddr(hdd_ctx, mac_addr);
 	if (QDF_STATUS_E_FAILURE == status) {
 		hdd_err("Duplicate MAC addr: " QDF_MAC_ADDR_FMT
@@ -6525,6 +6532,8 @@ err_cleanup_adapter:
 	}
 
 err_free_netdev:
+	hdd_err("D42A_WIFI open_adapter failed mode=%d iface=%s", session_type,
+		iface_name);
 	if (ndev)
 		free_netdev(ndev);
 
@@ -14057,11 +14066,15 @@ static QDF_STATUS hdd_open_adapter_no_trans(struct hdd_context *hdd_ctx,
 	adapter = hdd_open_adapter(hdd_ctx, op_mode, iface_name,
 				   mac_addr_bytes, NET_NAME_UNKNOWN, true);
 	if (!adapter) {
+		hdd_err("D42A_WIFI open_adapter_no_trans failed mode=%d iface=%s",
+			op_mode, iface_name);
 		status = QDF_STATUS_E_INVAL;
 		goto destroy_sync;
 	}
 
 	osif_vdev_sync_register(adapter->dev, vdev_sync);
+	hdd_err("D42A_WIFI open_adapter_no_trans ok mode=%d if=%s",
+		op_mode, adapter->dev->name);
 
 	return QDF_STATUS_SUCCESS;
 
@@ -14206,10 +14219,13 @@ hdd_open_adapters_for_mission_mode(struct hdd_context *hdd_ctx)
 	if (!mac_addr)
 		return QDF_STATUS_E_INVAL;
 
+	hdd_err("D42A_WIFI mission_mode opening STA adapters");
+
 	status = hdd_open_adapter_no_trans(hdd_ctx, QDF_STA_MODE,
 					   "wlan%d", mac_addr);
 	if (QDF_IS_STATUS_ERROR(status)) {
 		wlan_hdd_release_intf_addr(hdd_ctx, mac_addr);
+		hdd_err("D42A_WIFI mission_mode STA open failed status=%d", status);
 		return status;
 	}
 
@@ -14217,8 +14233,10 @@ hdd_open_adapters_for_mission_mode(struct hdd_context *hdd_ctx)
 	hdd_open_concurrent_interface(hdd_ctx);
 
 	status = hdd_open_p2p_interface(hdd_ctx);
-	if (status)
+	if (status) {
+		hdd_err("D42A_WIFI mission_mode P2P open failed status=%d", status);
 		goto err_close_adapters;
+	}
 
 	/*
 	 * Create separate interface (wifi-aware0) for NAN. All NAN commands
@@ -14233,6 +14251,8 @@ hdd_open_adapters_for_mission_mode(struct hdd_context *hdd_ctx)
 						   "wifi-aware%d", mac_addr);
 		if (status) {
 			wlan_hdd_release_intf_addr(hdd_ctx, mac_addr);
+			hdd_err("D42A_WIFI mission_mode NAN open failed status=%d",
+				status);
 			goto err_close_adapters;
 		}
 	}
@@ -14246,6 +14266,8 @@ hdd_open_adapters_for_mission_mode(struct hdd_context *hdd_ctx)
 	return QDF_STATUS_SUCCESS;
 
 err_close_adapters:
+	hdd_err("D42A_WIFI mission_mode closing adapters after failure status=%d",
+		status);
 	hdd_close_all_adapters(hdd_ctx, true);
 
 	return status;
@@ -18180,4 +18202,3 @@ static const struct kernel_param_ops timer_multiplier_ops = {
 };
 
 module_param_cb(timer_multiplier, &timer_multiplier_ops, NULL, 0644);
-

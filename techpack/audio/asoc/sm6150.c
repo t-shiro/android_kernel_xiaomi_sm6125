@@ -8614,7 +8614,13 @@ static struct snd_soc_card *populate_snd_card_dailinks(struct device *dev)
 			dev_dbg(dev, "%s: No DT match wcn btfm interface\n",
 				__func__);
 		} else {
-			if (wcn_btfm_intf) {
+			/* D42A: Skip WCN BT/FM SLIM DAI links.
+			 * btfmslim_slave codec never probes (slimbus3
+			 * not active on this device), causing the sound
+			 * card to defer indefinitely.
+			 */
+			if (wcn_btfm_intf && !of_machine_is_compatible(
+						"lenovo,p500-pvt1")) {
 				memcpy(msm_sm6150_dai_links + total_links,
 					msm_wcn_be_dai_links,
 					sizeof(msm_wcn_be_dai_links));

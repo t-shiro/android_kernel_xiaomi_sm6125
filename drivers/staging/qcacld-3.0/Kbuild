@@ -57,6 +57,13 @@ endif
 
 include $(WLAN_ROOT)/configs/$(patsubst "%",%,$(CONFIG_QCA_CLD_WLAN_PROFILE))_defconfig
 
+ifeq ($(CONFIG_MACH_LENOVO_D42A), y)
+# Bring-up override for D-42A: keep Wi-Fi on the non-IPA datapath until the
+# current CNSS/firmware Root PD crash is resolved.
+CONFIG_IPA_OFFLOAD := n
+CONFIG_IPA_DISABLE_OVERRIDE := y
+endif
+
 ############ UAPI ############
 UAPI_DIR :=	uapi
 UAPI_INC :=	-I$(WLAN_ROOT)/$(UAPI_DIR)/linux

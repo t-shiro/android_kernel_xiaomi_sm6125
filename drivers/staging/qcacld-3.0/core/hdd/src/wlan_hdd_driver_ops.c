@@ -1630,13 +1630,18 @@ static int wlan_hdd_pld_probe(struct device *dev,
 			      void *id)
 {
 	enum qdf_bus_type bus_type = to_bus_type(pld_bus_type);
+	int ret;
 
 	if (bus_type == QDF_BUS_TYPE_NONE) {
 		hdd_err("Invalid bus type %d->%d", pld_bus_type, bus_type);
 		return -EINVAL;
 	}
 
-	return hdd_soc_probe(dev, bdev, id, bus_type);
+	hdd_err("D42A_WIFI pld_probe start pld_bus=%d qdf_bus=%d",
+		pld_bus_type, bus_type);
+	ret = hdd_soc_probe(dev, bdev, id, bus_type);
+	hdd_err("D42A_WIFI pld_probe done ret=%d", ret);
+	return ret;
 }
 
 /**

@@ -31,8 +31,7 @@
 
 static bool d42a_trace_madvise_task(void)
 {
-	return !strncmp(current->comm, "sh", 2) ||
-		!strcmp(current->comm, "linker64");
+	return false;
 }
 
 /*

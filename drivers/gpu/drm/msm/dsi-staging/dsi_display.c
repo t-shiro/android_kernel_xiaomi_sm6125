@@ -9059,14 +9059,6 @@ int dsi_display_unprepare(struct dsi_display *display)
 
 static int __init dsi_display_register(void)
 {
-	if (of_machine_is_compatible("lenovo,p500-evt") ||
-	    of_machine_is_compatible("lenovo,p500-dvt1") ||
-	    of_machine_is_compatible("lenovo,p500-dvt2") ||
-	    of_machine_is_compatible("lenovo,p500-pvt1")) {
-		pr_warn("Skipping dsi_display_register() on Lenovo p500 headless bring-up\n");
-		return 0;
-	}
-
 	dsi_phy_drv_register();
 	dsi_ctrl_drv_register();
 

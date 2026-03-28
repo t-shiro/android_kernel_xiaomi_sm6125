@@ -32,8 +32,7 @@
 
 static bool d42a_trace_mremap_task(void)
 {
-	return !strncmp(current->comm, "sh", 2) ||
-		!strcmp(current->comm, "linker64");
+	return false;
 }
 
 static pud_t *get_old_pud(struct mm_struct *mm, unsigned long addr)

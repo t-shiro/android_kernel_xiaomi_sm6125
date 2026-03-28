@@ -191,6 +191,11 @@
 	qcom,model = "trinket-idp-snd-card";
 	qcom,msm-mi2s-master = <1>, <1>, <1>, <1>, <1>;
 	qcom,ext-disp-audio-rx = <1>;
+	/* D42A: Disable WCN BT/FM SLIM bus DAI links — btfmslim_slave
+	 * codec never probes (slimbus3 not active), causing the sound
+	 * card to defer indefinitely waiting for btfm_bt_sco_a2dp_slim_rx.
+	 */
+	qcom,wcn-btfm = <0>;
 	qcom,audio-routing =
 		"AMIC2", "MIC BIAS2",
 		"MIC BIAS2", "Analog Mic2",
