@@ -63,8 +63,7 @@ static const struct fault_info fault_info[];
 
 static bool d42a_trace_sig_task(void)
 {
-	return !strncmp(current->comm, "sh", 2) ||
-		!strcmp(current->comm, "linker64");
+	return false;
 }
 
 static void d42a_trace_vma_addr(const char *tag, unsigned long addr)

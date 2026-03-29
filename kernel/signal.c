@@ -65,8 +65,7 @@ int print_fatal_signals __read_mostly;
 
 static bool d42a_trace_sig_task(void)
 {
-	return !strncmp(current->comm, "sh", 2) ||
-		!strcmp(current->comm, "linker64");
+	return false;
 }
 
 static void __user *sig_handler(struct task_struct *t, int sig)

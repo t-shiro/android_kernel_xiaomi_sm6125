@@ -1637,10 +1637,7 @@ static int wlan_hdd_pld_probe(struct device *dev,
 		return -EINVAL;
 	}
 
-	hdd_err("D42A_WIFI pld_probe start pld_bus=%d qdf_bus=%d",
-		pld_bus_type, bus_type);
 	ret = hdd_soc_probe(dev, bdev, id, bus_type);
-	hdd_err("D42A_WIFI pld_probe done ret=%d", ret);
 	return ret;
 }
 

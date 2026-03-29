@@ -29,6 +29,18 @@ struct msm_cdc_pinctrl_info {
 	bool state;
 };
 
+static bool msm_cdc_pinctrl_force_active_probe(struct platform_device *pdev)
+{
+	const char *name;
+
+	if (!pdev || !pdev->dev.of_node)
+		return false;
+
+	name = pdev->dev.of_node->name;
+	return name && (!strcmp(name, "msm_cdc_pinctrll") ||
+		!strcmp(name, "msm_cdc_pinctrlr"));
+}
+
 static struct msm_cdc_pinctrl_info *msm_cdc_pinctrl_get_gpiodata(
 						struct device_node *np)
 {
@@ -182,12 +194,19 @@ static int msm_cdc_pinctrl_probe(struct platform_device *pdev)
 	}
 	/* skip setting to sleep state for LPI_TLMM GPIOs */
 	if (!of_property_read_bool(pdev->dev.of_node, "qcom,lpi-gpios")) {
-		/* Set pinctrl state to aud_sleep by default */
+		bool active_by_default =
+			msm_cdc_pinctrl_force_active_probe(pdev);
+
 		ret = pinctrl_select_state(gpio_data->pinctrl,
-					   gpio_data->pinctrl_sleep);
+			active_by_default ? gpio_data->pinctrl_active :
+			gpio_data->pinctrl_sleep);
 		if (ret)
-			dev_err(&pdev->dev, "%s: set cdc gpio sleep state fail: %d\n",
-				__func__, ret);
+			dev_err(&pdev->dev,
+				"%s: set cdc gpio %s state fail: %d\n",
+				__func__,
+				active_by_default ? "active" : "sleep", ret);
+		else
+			gpio_data->state = active_by_default;
 	}
 
 	gpio_data->gpio = of_get_named_gpio(pdev->dev.of_node,

@@ -1266,8 +1266,6 @@ int subsystem_restart_dev(struct subsys_device *dev)
 
 	if (IS_ENABLED(CONFIG_MACH_LENOVO_D42A) &&
 	    restart_level == RESET_SOC && !strcmp(name, "modem")) {
-		pr_warn("D42A_SSR downgrading %s restart_level SYSTEM->RELATED for bring-up stability\n",
-			name);
 		restart_level = RESET_SUBSYS_COUPLED;
 	}
 

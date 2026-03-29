@@ -63,8 +63,7 @@ static const char *handler[]= {
 
 static bool d42a_trace_sig_task(void)
 {
-	return !strncmp(current->comm, "sh", 2) ||
-		!strcmp(current->comm, "linker64");
+	return false;
 }
 
 int show_unhandled_signals = 0;

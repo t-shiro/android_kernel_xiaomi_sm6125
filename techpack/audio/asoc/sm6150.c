@@ -220,6 +220,7 @@ struct msm_asoc_mach_data {
 	int hph_en1_gpio;
 	int hph_en0_gpio;
 	struct device_node *mi2s_gpio_p[MI2S_MAX]; /* used by pinctrl API */
+	struct device_node *spkr_sd_gpio_p[2]; /* used by pinctrl API */
 	struct device_node *dmic01_gpio_p; /* used by pinctrl API */
 	struct device_node *dmic23_gpio_p; /* used by pinctrl API */
 	struct device_node *us_euro_gpio_p; /* used by pinctrl API */
@@ -232,6 +233,56 @@ struct msm_asoc_mach_data {
 	bool is_afe_config_done;
 	struct device_node *fsa_handle;
 };
+
+static void msm_sm6150_init_spkr_sd_gpio_p(struct device *dev,
+		struct msm_asoc_mach_data *pdata)
+{
+	static const char * const names[] = {
+		"msm_cdc_pinctrll",
+		"msm_cdc_pinctrlr",
+	};
+	struct device_node *np;
+	int i;
+
+	if (!dev || !dev->of_node || !pdata)
+		return;
+
+	for (i = 0; i < ARRAY_SIZE(pdata->spkr_sd_gpio_p); i++) {
+		pdata->spkr_sd_gpio_p[i] = of_parse_phandle(dev->of_node,
+				"qcom,wsa-spk-sd-gpios", i);
+		if (pdata->spkr_sd_gpio_p[i])
+			continue;
+
+		for_each_node_by_name(np, names[i]) {
+			if (np->parent && !strcmp(np->parent->name,
+					"tasha_codec")) {
+				pdata->spkr_sd_gpio_p[i] = np;
+				break;
+			}
+		}
+	}
+}
+
+static void msm_sm6150_set_spkr_sd_gpio_state(struct msm_asoc_mach_data *pdata,
+		bool active)
+{
+	int i;
+
+	if (!pdata)
+		return;
+
+	for (i = 0; i < ARRAY_SIZE(pdata->spkr_sd_gpio_p); i++) {
+		if (!pdata->spkr_sd_gpio_p[i])
+			continue;
+		if (active)
+			msm_cdc_pinctrl_select_active_state(
+					pdata->spkr_sd_gpio_p[i]);
+		else
+			msm_cdc_pinctrl_select_sleep_state(
+					pdata->spkr_sd_gpio_p[i]);
+	}
+}
+
 
 struct msm_asoc_wcd93xx_codec {
 	void* (*get_afe_config_fn)(struct snd_soc_codec *codec,
@@ -5958,8 +6009,10 @@ clean_up:
 	mutex_unlock(&mi2s_intf_conf[index].lock);
 	/* Enable fs18xx smart amplifier when PRI_MI2S playback starts */
 	if (ret == 0 && index == PRIM_MI2S &&
-	    substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
+	    substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
+		msm_sm6150_set_spkr_sd_gpio_state(pdata, true);
 		fsm_speaker_onn();
+	}
 err:
 	return ret;
 }
@@ -6016,8 +6069,10 @@ static void msm_mi2s_snd_shutdown(struct snd_pcm_substream *substream)
 	mutex_unlock(&mi2s_intf_conf[index].lock);
 	/* Disable fs18xx smart amplifier when PRI_MI2S playback ends */
 	if (index == PRIM_MI2S &&
-	    substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
+	    substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
 		fsm_speaker_off();
+		msm_sm6150_set_spkr_sd_gpio_state(pdata, false);
+	}
 }
 
 static struct snd_soc_ops msm_mi2s_be_ops = {
@@ -9385,6 +9440,7 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
 					"qcom,quat-mi2s-gpios", 0);
 	pdata->mi2s_gpio_p[QUIN_MI2S] = of_parse_phandle(pdev->dev.of_node,
 					"qcom,quin-mi2s-gpios", 0);
+	msm_sm6150_init_spkr_sd_gpio_p(&pdev->dev, pdata);
 
 	/*
 	 * Parse US-Euro gpio info from DT. Report no error if us-euro

@@ -20,6 +20,39 @@ static struct regulator *g_fsm_vdd = NULL;
 static DEFINE_MUTEX(g_fsm_mutex);
 static struct device *g_fsm_pdev = NULL;
 
+static void fsm_force_d42a_speaker_gpio_enable(void)
+{
+	static const unsigned int spk_gpios[] = { 20, 21 };
+	static bool requested[ARRAY_SIZE(spk_gpios)];
+	int i;
+
+	if (!of_machine_is_compatible("lenovo,p500-evt") &&
+	    !of_machine_is_compatible("lenovo,p500-dvt1") &&
+	    !of_machine_is_compatible("lenovo,p500-dvt2") &&
+	    !of_machine_is_compatible("lenovo,p500-pvt1")) {
+		return;
+	}
+	for (i = 0; i < ARRAY_SIZE(spk_gpios); i++) {
+		int ret = 0;
+
+		if (!gpio_is_valid(spk_gpios[i]))
+			continue;
+		if (!requested[i]) {
+			ret = gpio_request(spk_gpios[i], "FS16XX_SPK_SD_N");
+			if (ret && ret != -EBUSY) {
+				pr_err("failed to request speaker gpio %u: %d\n",
+					spk_gpios[i], ret);
+				continue;
+			}
+			requested[i] = true;
+		}
+		ret = gpio_direction_output(spk_gpios[i], 1);
+		if (ret)
+			pr_err("failed to drive speaker gpio %u high: %d\n",
+				spk_gpios[i], ret);
+	}
+}
+
 /* customize configrature */
 #include "fsm_firmware.c"
 #include "fsm_class.c"
@@ -457,6 +490,7 @@ static int fsm_i2c_probe(struct i2c_client *i2c,
 	}
 #endif
 
+	fsm_force_d42a_speaker_gpio_enable();
 	fsm_vddd_on(&i2c->dev);
 	fsm_ext_reset(fsm_dev);
 	ret = fsm_probe(fsm_dev, i2c->addr);
@@ -711,4 +745,3 @@ MODULE_DESCRIPTION("FourSemi Smart PA Driver");
 MODULE_VERSION(FSM_CODE_VERSION);
 MODULE_ALIAS("foursemi:"FSM_DRV_NAME);
 MODULE_LICENSE("GPL");
-
