@@ -8592,9 +8592,9 @@ static int msm_init_aux_dev(struct platform_device *pdev,
 	struct device_node *wsa_of_node;
 	struct device_node *aux_codec_of_node;
 	u32 wsa_max_devs;
-	u32 wsa_dev_cnt;
+	int wsa_dev_cnt;
 	u32 codec_max_aux_devs = 0;
-	u32 codec_aux_dev_cnt = 0;
+	int codec_aux_dev_cnt = 0;
 	int i;
 	struct msm_wsa881x_dev_info *wsa881x_dev_info = NULL;
 	struct aux_codec_dev_info *aux_cdc_dev_info = NULL;
@@ -8615,10 +8615,19 @@ static int msm_init_aux_dev(struct platform_device *pdev,
 		goto codec_aux_dev;
 	}
 	if (wsa_max_devs == 0) {
-		dev_dbg(&pdev->dev,
-			 "%s: Max WSA devices is 0 for this target?\n",
-			 __func__);
-		goto codec_aux_dev;
+		wsa_dev_cnt = of_count_phandle_with_args(pdev->dev.of_node,
+						 "qcom,wsa-devs", NULL);
+		if (wsa_dev_cnt > 0) {
+			dev_warn(&pdev->dev,
+				 "%s: overriding zero wsa-max-devs with DT wsa-devs count %d\n",
+				 __func__, wsa_dev_cnt);
+			wsa_max_devs = 1;
+		} else {
+			dev_dbg(&pdev->dev,
+				 "%s: Max WSA devices is 0 for this target?\n",
+				 __func__);
+			goto codec_aux_dev;
+		}
 	}
 
 	/* Get count of WSA device phandles for this platform */
@@ -8641,7 +8650,7 @@ static int msm_init_aux_dev(struct platform_device *pdev,
 	 * WSA count. However, if it is less, then assign same value to
 	 * max count as well.
 	 */
-	if (wsa_dev_cnt < wsa_max_devs) {
+	if (wsa_dev_cnt < (int)wsa_max_devs) {
 		dev_dbg(&pdev->dev,
 			"%s: wsa_max_devs = %d cannot exceed wsa_dev_cnt = %d\n",
 			__func__, wsa_max_devs, wsa_dev_cnt);

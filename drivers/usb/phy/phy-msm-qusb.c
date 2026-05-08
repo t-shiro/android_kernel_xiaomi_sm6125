@@ -12,6 +12,7 @@
  */
 
 #include <linux/module.h>
+#include <linux/d42a_stage.h>
 #include <linux/kernel.h>
 #include <linux/err.h>
 #include <linux/slab.h>
@@ -115,7 +116,7 @@ static unsigned int tune1;
 module_param(tune1, uint, 0644);
 MODULE_PARM_DESC(tune1, "QUSB PHY TUNE1");
 
-static unsigned int tune2;
+static unsigned int tune2 = 0x53;
 module_param(tune2, uint, 0644);
 MODULE_PARM_DESC(tune2, "QUSB PHY TUNE2");
 
@@ -123,7 +124,7 @@ static unsigned int tune3;
 module_param(tune3, uint, 0644);
 MODULE_PARM_DESC(tune3, "QUSB PHY TUNE3");
 
-static unsigned int tune4;
+static unsigned int tune4 = 0xc7;
 module_param(tune4, uint, 0644);
 MODULE_PARM_DESC(tune4, "QUSB PHY TUNE4");
 
@@ -138,6 +139,14 @@ MODULE_PARM_DESC(eud_connected, "EUD_CONNECTED");
 #ifdef CONFIG_MACH_XIAOMI_C3J
 unsigned long panel_info = 0;
 #endif
+
+static bool d42a_is_lenovo_p500(void)
+{
+	return of_machine_is_compatible("lenovo,p500-evt") ||
+	       of_machine_is_compatible("lenovo,p500-dvt1") ||
+	       of_machine_is_compatible("lenovo,p500-dvt2") ||
+	       of_machine_is_compatible("lenovo,p500-pvt1");
+}
 
 struct qusb_phy {
 	struct usb_phy		phy;
@@ -459,6 +468,10 @@ static int qusb_phy_init(struct usb_phy *phy)
 	u8 reg;
 	bool pll_lock_fail = false;
 
+	d42a_diag_cache("qusb.init eud=%d sus=%d cable=%d seq=%d",
+			eud_connected, qphy->suspended, qphy->cable_connected,
+			qphy->init_seq_len);
+
 	/*
 	 * If eud is enabled eud_connected parameter will be set to true.
 	 * Phy init will be called when spoof attach is done but it will
@@ -467,8 +480,7 @@ static int qusb_phy_init(struct usb_phy *phy)
 	 * eud_connected param is set to true.
 	 */
 	if (eud_connected) {
-		pr_debug("eud_connected is true so bailing out early from %s\n",
-				__func__);
+		d42a_diag_cache("qusb.init bail=eud");
 		return 0;
 	}
 
@@ -637,6 +649,9 @@ static int qusb_phy_init(struct usb_phy *phy)
 
 	if (pll_lock_fail) {
 		dev_err(phy->dev, "QUSB PHY PLL LOCK fails:%x\n", reg);
+		d42a_diag_cache("qusb.pll fail reg=0x%02x", reg);
+	} else {
+		d42a_diag_cache("qusb.pll ok reg=0x%02x", reg);
 	}
 
 	return 0;
@@ -675,6 +690,11 @@ static int qusb_phy_set_suspend(struct usb_phy *phy, int suspend)
 {
 	struct qusb_phy *qphy = container_of(phy, struct qusb_phy, phy);
 	u32 linestate = 0, intr_mask = 0;
+
+	if (d42a_is_lenovo_p500())
+		d42a_diag_cache("qusb.susp enter req=%d cur=%d cable=%d dpdm=%d hz=%d",
+				suspend, qphy->suspended, qphy->cable_connected,
+				qphy->dpdm_enable, qphy->put_into_high_z_state);
 
 	if (qphy->suspended == suspend) {
 		dev_dbg(phy->dev, "%s: USB PHY is already suspended\n",
@@ -779,6 +799,11 @@ static int qusb_phy_set_suspend(struct usb_phy *phy, int suspend)
 		qphy->suspended = false;
 	}
 
+	if (d42a_is_lenovo_p500())
+		d42a_diag_cache("qusb.susp done req=%d now=%d cable=%d mask=0x%x line=0x%x",
+				suspend, qphy->suspended, qphy->cable_connected,
+				intr_mask, linestate);
+
 	return 0;
 }
 
@@ -788,6 +813,7 @@ static int qusb_phy_notify_connect(struct usb_phy *phy,
 	struct qusb_phy *qphy = container_of(phy, struct qusb_phy, phy);
 
 	qphy->cable_connected = true;
+	d42a_diag_cache("qusb.connect speed=%d sus=%d", speed, qphy->suspended);
 
 	dev_dbg(phy->dev, "QUSB PHY: connect notification cable_connected=%d\n",
 							qphy->cable_connected);
@@ -800,6 +826,7 @@ static int qusb_phy_notify_disconnect(struct usb_phy *phy,
 	struct qusb_phy *qphy = container_of(phy, struct qusb_phy, phy);
 
 	qphy->cable_connected = false;
+	d42a_diag_cache("qusb.disconnect speed=%d sus=%d", speed, qphy->suspended);
 
 	dev_dbg(phy->dev, "QUSB PHY: connect notification cable_connected=%d\n",
 							qphy->cable_connected);

@@ -18,7 +18,7 @@
 
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_atomic.h>
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 #include <linux/msm_drm_notify.h>
 #include <linux/notifier.h>
 #include <drm/drm_bridge.h>
@@ -39,7 +39,7 @@
 #define DEFAULT_PANEL_JITTER_ARRAY_SIZE		2
 #define DEFAULT_PANEL_PREFILL_LINES	25
 
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 static BLOCKING_NOTIFIER_HEAD(drm_notifier_list);
 #endif
 
@@ -50,7 +50,7 @@ static struct dsi_display_mode_priv_info default_priv_info = {
 	.dsc_enabled = false,
 };
 
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 #define WAIT_RESUME_TIMEOUT 200
 
 struct dsi_bridge *gbridge;
@@ -235,7 +235,7 @@ static void dsi_bridge_pre_enable(struct drm_bridge *bridge)
 	struct msm_drm_notifier notify_data;
 	int power_mode;
 #endif
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	struct drm_device *dev = bridge->dev;
 	int event = 0;
 
@@ -269,7 +269,7 @@ static void dsi_bridge_pre_enable(struct drm_bridge *bridge)
 	notify_data.id = MSM_DRM_PRIMARY_DISPLAY;
 	msm_drm_notifier_call_chain(MSM_DRM_EARLY_EVENT_BLANK, &notify_data);
 #endif
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	if (c_bridge->display->is_prim_display && atomic_read(&prim_panel_is_on)) {
 		cancel_delayed_work_sync(&prim_panel_work);
 		__pm_relax(&prim_panel_wakelock);
@@ -317,7 +317,7 @@ static void dsi_bridge_pre_enable(struct drm_bridge *bridge)
 #ifdef CONFIG_MACH_XIAOMI_F9S
 	msm_drm_notifier_call_chain(MSM_DRM_EVENT_BLANK, &notify_data);
 #endif
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	if ((strnstr(saved_command_line, "tianma", strlen(saved_command_line)) != NULL) ||
 	    (strnstr(saved_command_line, "shenchao", strlen(saved_command_line)) != NULL))
 		drm_notifier_call_chain(DRM_EVENT_BLANK, &g_notify_data);
@@ -328,13 +328,13 @@ static void dsi_bridge_pre_enable(struct drm_bridge *bridge)
 	if (rc)
 		pr_err("Continuous splash pipeline cleanup failed, rc=%d\n",
 									rc);
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	if (c_bridge->display->is_prim_display)
 		atomic_set(&prim_panel_is_on, true);
 #endif
 }
 
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 /**
  *  dsi_bridge_interface_enable - Panel light on interface for fingerprint
  *  In order to improve panel light on performance when unlock device by
@@ -434,7 +434,7 @@ static void dsi_bridge_disable(struct drm_bridge *bridge)
 		sde_connector_helper_bridge_disable(display->drm_conn);
 	}
 
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	panel_init_judge = false;
 #endif
 	rc = dsi_display_pre_disable(c_bridge->display);
@@ -452,7 +452,7 @@ static void dsi_bridge_post_disable(struct drm_bridge *bridge)
 	struct msm_drm_notifier notify_data;
 	int power_mode;
 #endif
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	struct drm_device *dev = bridge->dev;
 	int event = 0;
 	if ((strnstr(saved_command_line, "tianma", strlen(saved_command_line)) != NULL) ||
@@ -478,7 +478,7 @@ static void dsi_bridge_post_disable(struct drm_bridge *bridge)
 	notify_data.id = MSM_DRM_PRIMARY_DISPLAY;
 	msm_drm_notifier_call_chain(MSM_DRM_EARLY_EVENT_BLANK, &notify_data);
 #endif
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	if ((strnstr(saved_command_line, "tianma", strlen(saved_command_line)) != NULL) ||
 	    (strnstr(saved_command_line, "shenchao", strlen(saved_command_line)) != NULL))
 		drm_notifier_call_chain(DRM_EARLY_EVENT_BLANK, &g_notify_data);
@@ -507,7 +507,7 @@ static void dsi_bridge_post_disable(struct drm_bridge *bridge)
 #ifdef CONFIG_MACH_XIAOMI_F9S
 	msm_drm_notifier_call_chain(MSM_DRM_EVENT_BLANK, &notify_data);
 #endif
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	if ((strnstr(saved_command_line, "tianma", strlen(saved_command_line)) != NULL) ||
 	    (strnstr(saved_command_line, "shenchao", strlen(saved_command_line)) != NULL))
 		drm_notifier_call_chain(DRM_EVENT_BLANK, &g_notify_data);
@@ -530,7 +530,7 @@ int set_touchpanel_recovery_callback(touchpanel_recovery_cb_p_t cb)
 EXPORT_SYMBOL(set_touchpanel_recovery_callback);
 #endif
 
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 static void prim_panel_off_delayed_work(struct work_struct *work)
 {
 	mutex_lock(&gbridge->base.lock);
@@ -1281,7 +1281,7 @@ struct dsi_bridge *dsi_drm_bridge_init(struct dsi_display *display,
 	}
 
 	encoder->bridge = &bridge->base;
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	encoder->bridge->is_dsi_drm_bridge = true;
 	mutex_init(&encoder->bridge->lock);
 
@@ -1307,7 +1307,7 @@ void dsi_drm_bridge_cleanup(struct dsi_bridge *bridge)
 	if (bridge && bridge->base.encoder)
 		bridge->base.encoder->bridge = NULL;
 
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	if (bridge == gbridge) {
 		atomic_set(&prim_panel_is_on, false);
 		cancel_delayed_work_sync(&prim_panel_work);

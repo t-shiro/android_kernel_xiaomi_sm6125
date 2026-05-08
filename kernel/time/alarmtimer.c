@@ -673,13 +673,14 @@ static void alarm_timer_arm(struct k_itimer *timr, ktime_t expires,
 {
 	struct alarm *alarm = &timr->it.alarm.alarmtimer;
 	struct alarm_base *base = &alarm_bases[alarm->type];
+	ktime_t armed_expires = expires;
 
 	if (!absolute)
-		expires = ktime_add_safe(expires, base->gettime());
+		armed_expires = ktime_add_safe(expires, base->gettime());
 	if (sigev_none)
-		alarm->node.expires = expires;
+		alarm->node.expires = armed_expires;
 	else
-		alarm_start(&timr->it.alarm.alarmtimer, expires);
+		alarm_start(&timr->it.alarm.alarmtimer, armed_expires);
 }
 
 /**

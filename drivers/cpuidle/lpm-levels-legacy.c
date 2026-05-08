@@ -1036,6 +1036,9 @@ static int lpm_cpuidle_enter(struct cpuidle_device *dev,
 	if (need_resched())
 		goto exit;
 
+	if (sleep_disabled && !cpu_isolated(dev->cpu))
+		goto exit;
+
 	if (!use_psci) {
 		if (idx > 0)
 			update_debug_pc_event(CPU_ENTER, idx, 0xdeaffeed,

@@ -85,6 +85,7 @@ static void slpi_load_fw(struct work_struct *slpi_ldr_work)
 	struct slpi_loader_private *priv = NULL;
 	int ret;
 	const char *firmware_name = NULL;
+	const char *subsystem_name = "slpi";
 
 	if (!pdev) {
 		dev_err(&pdev->dev, "%s: Platform device null\n", __func__);
@@ -104,6 +105,9 @@ static void slpi_load_fw(struct work_struct *slpi_ldr_work)
 		goto fail;
 	}
 
+	of_property_read_string(pdev->dev.of_node, "qcom,subsystem-name",
+		&subsystem_name);
+
 	priv = platform_get_drvdata(pdev);
 	if (!priv) {
 		dev_err(&pdev->dev,
@@ -111,10 +115,12 @@ static void slpi_load_fw(struct work_struct *slpi_ldr_work)
 		goto fail;
 	}
 
-	priv->pil_h = subsystem_get_with_fwname("slpi", firmware_name);
+	priv->pil_h = subsystem_get_with_fwname(subsystem_name, firmware_name);
 	if (IS_ERR(priv->pil_h)) {
-		dev_err(&pdev->dev, "%s: pil get failed,\n",
-			__func__);
+		dev_err(&pdev->dev,
+			"%s: pil get failed for subsystem %s firmware %s: %ld\n",
+			__func__, subsystem_name, firmware_name,
+			PTR_ERR(priv->pil_h));
 		goto fail;
 	}
 

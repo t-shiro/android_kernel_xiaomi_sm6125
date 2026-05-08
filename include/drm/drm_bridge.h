@@ -259,7 +259,7 @@ struct drm_bridge {
 
 	const struct drm_bridge_funcs *funcs;
 	void *driver_private;
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	struct mutex lock;
 	bool is_dsi_drm_bridge;
 #endif
@@ -283,8 +283,13 @@ void drm_bridge_mode_set(struct drm_bridge *bridge,
 			struct drm_display_mode *adjusted_mode);
 void drm_bridge_pre_enable(struct drm_bridge *bridge);
 void drm_bridge_enable(struct drm_bridge *bridge);
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 int dsi_bridge_interface_enable(int timeout);
+#else
+static inline int dsi_bridge_interface_enable(int timeout)
+{
+	return 0;
+}
 #endif
 int drm_bridge_connector_init(struct drm_bridge *bridge,
 	struct drm_connector *connector);

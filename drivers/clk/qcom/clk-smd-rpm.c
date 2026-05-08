@@ -22,7 +22,9 @@
 #include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/platform_device.h>
+#include <linux/sched.h>
 #include <linux/soc/qcom/smd-rpm.h>
+#include <linux/suspend.h>
 #include <soc/qcom/rpm-smd.h>
 #include <linux/clk.h>
 
@@ -137,7 +139,7 @@
 
 #define DEFINE_CLK_SMD_RPM_XO_BUFFER(_platform, _name, _active, r_id)	      \
 		__DEFINE_CLK_SMD_RPM_BRANCH(_platform, _name, _active,	      \
-		QCOM_SMD_RPM_CLK_BUF_A, r_id, 0, 1000,			      \
+		QCOM_SMD_RPM_CLK_BUF_A, r_id, 0, 19200000,			      \
 		QCOM_RPM_KEY_SOFTWARE_ENABLE)
 
 #define DEFINE_CLK_SMD_RPM_XO_BUFFER_PINCTRL(_platform, _name, _active, r_id) \
@@ -207,6 +209,14 @@ static int clk_smd_rpm_set_rate_active(struct clk_smd_rpm *r,
 	if (ret)
 		return ret;
 
+	if (pm_suspend_target_state != PM_SUSPEND_ON)
+		pr_debug("suspend clk active name=%s type=%c%c%c%c id=%d rate=%u caller=%s pid=%d\n",
+		       clk_hw_get_name(&r->hw),
+		       r->rpm_res_type & 0xff, (r->rpm_res_type >> 8) & 0xff,
+		       (r->rpm_res_type >> 16) & 0xff,
+		       (r->rpm_res_type >> 24) & 0xff,
+		       r->rpm_clk_id, rate, current->comm, current->pid);
+
 	*r->last_active_set_vote = rate;
 
 	return ret;
@@ -229,6 +239,14 @@ static int clk_smd_rpm_set_rate_sleep(struct clk_smd_rpm *r,
 			r->rpm_clk_id, &req, 1);
 	if (ret)
 		return ret;
+
+	if (pm_suspend_target_state != PM_SUSPEND_ON)
+		pr_debug("suspend clk sleep name=%s type=%c%c%c%c id=%d rate=%u caller=%s pid=%d\n",
+		       clk_hw_get_name(&r->hw),
+		       r->rpm_res_type & 0xff, (r->rpm_res_type >> 8) & 0xff,
+		       (r->rpm_res_type >> 16) & 0xff,
+		       (r->rpm_res_type >> 24) & 0xff,
+		       r->rpm_clk_id, rate, current->comm, current->pid);
 
 	*r->last_sleep_set_vote = rate;
 
@@ -263,6 +281,11 @@ static int clk_smd_rpm_prepare(struct clk_hw *hw)
 	mutex_lock(&rpm_smd_clk_lock);
 
 	to_active_sleep(r, r->rate, &this_rate, &this_sleep_rate);
+
+	if (pm_suspend_target_state != PM_SUSPEND_ON)
+		pr_debug("suspend clk prepare name=%s enabled=%d rate=%lu caller=%s pid=%d\n",
+		       clk_hw_get_name(hw), r->enabled, r->rate,
+		       current->comm, current->pid);
 
 	/* Don't send requests to the RPM if the rate has not been set. */
 	if (this_rate == 0)
@@ -310,6 +333,11 @@ static void clk_smd_rpm_unprepare(struct clk_hw *hw)
 
 	mutex_lock(&rpm_smd_clk_lock);
 
+	if (pm_suspend_target_state != PM_SUSPEND_ON)
+		pr_debug("suspend clk unprepare name=%s enabled=%d rate=%lu caller=%s pid=%d\n",
+		       clk_hw_get_name(hw), r->enabled, r->rate,
+		       current->comm, current->pid);
+
 	if (!r->rate)
 		goto enable;
 
@@ -346,6 +374,11 @@ static int clk_smd_rpm_set_rate(struct clk_hw *hw, unsigned long rate,
 	int ret = 0;
 
 	mutex_lock(&rpm_smd_clk_lock);
+
+	if (pm_suspend_target_state != PM_SUSPEND_ON)
+		pr_debug("suspend clk set_rate name=%s old=%lu new=%lu enabled=%d caller=%s pid=%d\n",
+		       clk_hw_get_name(hw), r->rate, rate, r->enabled,
+		       current->comm, current->pid);
 
 	if (!r->enabled)
 		goto out;

@@ -54,6 +54,11 @@
 
 #include "internal.h"
 
+static bool d42a_trace_mm_syscall_task(void)
+{
+	return false;
+}
+
 #ifndef arch_mmap_check
 #define arch_mmap_check(addr, len, flags)	(0)
 #endif
@@ -183,6 +188,11 @@ SYSCALL_DEFINE1(brk, unsigned long, brk)
 	unsigned long min_brk;
 	bool populate;
 	LIST_HEAD(uf);
+
+	if (d42a_trace_mm_syscall_task())
+		pr_info("D42A_MM brk current=%s[%d] mm=%px old=%lx req=%lx start_brk=%lx\n",
+			current->comm, task_pid_nr(current), mm, mm->brk, brk,
+			mm->start_brk);
 
 	if (down_write_killable(&mm->mmap_sem))
 		return -EINTR;
@@ -1360,6 +1370,11 @@ unsigned long do_mmap(struct file *file, unsigned long addr,
 	struct mm_struct *mm = current->mm;
 	int pkey = 0;
 
+	if (d42a_trace_mm_syscall_task())
+		pr_info("D42A_MM do_mmap current=%s[%d] mm=%px addr=%lx len=%lx prot=%lx flags=%lx vm_flags=%lx pgoff=%lx file=%px uf=%px\n",
+			current->comm, task_pid_nr(current), mm, addr, len, prot,
+			flags, (unsigned long)vm_flags, pgoff, file, uf);
+
 	*populate = 0;
 
 	if (!len)
@@ -1519,6 +1534,11 @@ SYSCALL_DEFINE6(mmap_pgoff, unsigned long, addr, unsigned long, len,
 {
 	struct file *file = NULL;
 	unsigned long retval;
+
+	if (d42a_trace_mm_syscall_task())
+		pr_info("D42A_MM mmap_pgoff current=%s[%d] addr=%lx len=%lx prot=%lx flags=%lx fd=%lu pgoff=%lx\n",
+			current->comm, task_pid_nr(current), addr, len, prot, flags,
+			fd, pgoff);
 
 	if (!(flags & MAP_ANONYMOUS)) {
 		audit_mmap_fd(fd, flags);
@@ -2539,6 +2559,11 @@ static void unmap_region(struct mm_struct *mm,
 	struct mmu_gather tlb;
 	struct vm_area_struct *cur_vma;
 
+	if (d42a_trace_mm_syscall_task())
+		pr_info("D42A_CALL unmap_region current=%s[%d] mm=%px start=%lx end=%lx first_vma=%px first_range=%lx-%lx prev=%px next=%px\n",
+			current->comm, task_pid_nr(current), mm, start, end, vma,
+			vma ? vma->vm_start : 0UL, vma ? vma->vm_end : 0UL, prev, next);
+
 	lru_add_drain();
 	tlb_gather_mmu(&tlb, mm, start, end);
 	update_hiwater_rss(mm);
@@ -2687,6 +2712,11 @@ int do_munmap(struct mm_struct *mm, unsigned long start, size_t len,
 {
 	unsigned long end;
 	struct vm_area_struct *vma, *prev, *last;
+	void *caller = __builtin_return_address(0);
+
+	if (d42a_trace_mm_syscall_task())
+		pr_info("D42A_CALL do_munmap current=%s[%d] mm=%px start=%lx len=%zx caller=%pS uf=%px\n",
+			current->comm, task_pid_nr(current), mm, start, len, caller, uf);
 
 	if ((offset_in_page(start)) || start > TASK_SIZE || len > TASK_SIZE-start)
 		return -EINVAL;
@@ -2803,6 +2833,9 @@ EXPORT_SYMBOL(vm_munmap);
 SYSCALL_DEFINE2(munmap, unsigned long, addr, size_t, len)
 {
 	addr = untagged_addr(addr);
+	if (d42a_trace_mm_syscall_task())
+		pr_info("D42A_MM munmap current=%s[%d] mm=%px addr=%lx len=%zx\n",
+			current->comm, task_pid_nr(current), current->mm, addr, len);
 	profile_munmap(addr);
 	return vm_munmap(addr, len);
 }
@@ -3088,6 +3121,11 @@ void exit_mmap(struct mm_struct *mm)
 	lru_add_drain();
 	flush_cache_mm(mm);
 	tlb_gather_mmu(&tlb, mm, 0, -1);
+	if (d42a_trace_mm_syscall_task())
+		pr_info("D42A_CALL exit_mmap current=%s[%d] mm=%px first_vma=%px first_range=%lx-%lx map_count=%d flags=%x\n",
+			current->comm, task_pid_nr(current), mm, vma,
+			vma ? vma->vm_start : 0UL, vma ? vma->vm_end : 0UL,
+			mm->map_count, current->flags);
 	/* update_hiwater_rss(mm) here? but nobody should be looking */
 	/* Use -1 here to ensure all VMAs in the mm are unmapped */
 	unmap_vmas(&tlb, vma, 0, -1);

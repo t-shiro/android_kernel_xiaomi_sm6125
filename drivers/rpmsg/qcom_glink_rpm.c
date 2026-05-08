@@ -12,6 +12,7 @@
  */
 
 #include <linux/idr.h>
+#include <linux/d42a_stage.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/list.h>
@@ -274,6 +275,8 @@ static int glink_rpm_probe(struct platform_device *pdev)
 	struct resource r;
 	int ret;
 
+	d42a_stage_write(D42A_STAGE_GLINK_PROBE);
+
 	rx_pipe = devm_kzalloc(&pdev->dev, sizeof(*rx_pipe), GFP_KERNEL);
 	tx_pipe = devm_kzalloc(&pdev->dev, sizeof(*tx_pipe), GFP_KERNEL);
 	if (!rx_pipe || !tx_pipe)
@@ -314,6 +317,7 @@ static int glink_rpm_probe(struct platform_device *pdev)
 		return PTR_ERR(glink);
 
 	platform_set_drvdata(pdev, glink);
+	d42a_stage_write(D42A_STAGE_GLINK_READY);
 
 	return 0;
 }
@@ -339,7 +343,6 @@ static struct platform_driver glink_rpm_driver = {
 	.driver = {
 		.name = "qcom_glink_rpm",
 		.of_match_table = glink_rpm_of_match,
-		.pm = &glink_native_pm_ops,
 	},
 };
 

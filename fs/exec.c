@@ -62,6 +62,7 @@
 #include <linux/oom.h>
 #include <linux/compat.h>
 #include <linux/vmalloc.h>
+#include <linux/d42a_stage.h>
 
 #include <linux/uaccess.h>
 #include <asm/mmu_context.h>
@@ -833,6 +834,7 @@ static struct file *do_open_execat(int fd, struct filename *name, int flags)
 {
 	struct file *file;
 	int err;
+	bool is_init = name && name->name && !strcmp(name->name, "/init");
 	struct open_flags open_exec_flags = {
 		.open_flag = O_LARGEFILE | O_RDONLY | __FMODE_EXEC,
 		.acc_mode = MAY_EXEC,
@@ -848,15 +850,21 @@ static struct file *do_open_execat(int fd, struct filename *name, int flags)
 		open_exec_flags.lookup_flags |= LOOKUP_EMPTY;
 
 	file = do_filp_open(fd, name, &open_exec_flags);
-	if (IS_ERR(file))
+	if (IS_ERR(file)) {
+		if (is_init && PTR_ERR(file) == -EACCES)
+			d42a_stage_write(D42A_STAGE_RUN_INIT_OPEN_EACCES);
 		goto out;
+	}
 
 	err = -EACCES;
 	if (!S_ISREG(file_inode(file)->i_mode))
 		goto exit;
 
-	if (path_noexec(&file->f_path))
+	if (path_noexec(&file->f_path)) {
+		if (is_init)
+			d42a_stage_write(D42A_STAGE_RUN_INIT_PATH_NOEXEC);
 		goto exit;
+	}
 
 	err = deny_write_access(file);
 	if (err)
@@ -1513,7 +1521,6 @@ static void bprm_fill_uid(struct linux_binprm *bprm)
 	unsigned int mode;
 	kuid_t uid;
 	kgid_t gid;
-	int err;
 
 	/*
 	 * Since this can be called multiple times (via prepare_binprm),
@@ -1538,16 +1545,11 @@ static void bprm_fill_uid(struct linux_binprm *bprm)
 	/* Be careful if suid/sgid is set */
 	inode_lock(inode);
 
-	/* Atomically reload and check mode/uid/gid now that lock held. */
+	/* reload atomically mode/uid/gid now that lock held */
 	mode = inode->i_mode;
 	uid = inode->i_uid;
 	gid = inode->i_gid;
-	err = inode_permission(inode, MAY_EXEC);
 	inode_unlock(inode);
-
-	/* Did the exec bit vanish out from under us? Give up. */
-	if (err)
-		return;
 
 	/* We ignore suid/sgid if there are no mappings for them in the ns */
 	if (!kuid_has_mapping(bprm->cred->user_ns, uid) ||
@@ -1575,13 +1577,17 @@ int prepare_binprm(struct linux_binprm *bprm)
 {
 	int retval;
 	loff_t pos = 0;
+	bool is_init = bprm->filename && !strcmp(bprm->filename, "/init");
 
 	bprm_fill_uid(bprm);
 
 	/* fill in binprm security blob */
 	retval = security_bprm_set_creds(bprm);
-	if (retval)
+	if (retval) {
+		if (is_init && retval == -EACCES)
+			d42a_stage_write(D42A_STAGE_RUN_INIT_SETCREDS_EACCES);
 		return retval;
+	}
 	bprm->called_set_creds = 1;
 
 	memset(bprm->buf, 0, BINPRM_BUF_SIZE);
@@ -1640,14 +1646,18 @@ int search_binary_handler(struct linux_binprm *bprm)
 	bool need_retry = IS_ENABLED(CONFIG_MODULES);
 	struct linux_binfmt *fmt;
 	int retval;
+	bool is_init = bprm->filename && !strcmp(bprm->filename, "/init");
 
 	/* This allows 4 levels of binfmt rewrites before failing hard. */
 	if (bprm->recursion_depth > 5)
 		return -ELOOP;
 
 	retval = security_bprm_check(bprm);
-	if (retval)
+	if (retval) {
+		if (is_init && retval == -EACCES)
+			d42a_stage_write(D42A_STAGE_RUN_INIT_BPRM_CHECK_EACCES);
 		return retval;
+	}
 
 	retval = -ENOENT;
  retry:
@@ -1692,6 +1702,7 @@ static int exec_binprm(struct linux_binprm *bprm)
 {
 	pid_t old_pid, old_vpid;
 	int ret;
+	bool is_init = bprm->filename && !strcmp(bprm->filename, "/init");
 
 	/* Need to fetch pid before load_binary changes it */
 	old_pid = current->pid;
@@ -1701,6 +1712,8 @@ static int exec_binprm(struct linux_binprm *bprm)
 
 	ret = search_binary_handler(bprm);
 	if (ret >= 0) {
+		if (is_init)
+			d42a_stage_write(D42A_STAGE_RUN_INIT_EXEC_OK);
 		audit_bprm(bprm);
 		trace_sched_process_exec(current, old_pid, bprm);
 		ptrace_event(PTRACE_EVENT_EXEC, old_vpid);

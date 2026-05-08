@@ -207,7 +207,7 @@ struct dsi_display {
 	struct drm_connector *ext_conn;
 
 	const char *name;
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	bool is_prim_display;
 #endif
 	const char *display_type;

@@ -14,6 +14,7 @@
  */
 
 #include <linux/kernel.h>
+#include <linux/d42a_stage.h>
 #include <linux/module.h>
 #include <linux/spmi.h>
 #include <linux/regmap.h>
@@ -132,6 +133,8 @@ static int pmic_spmi_probe(struct spmi_device *sdev)
 	struct device_node *root = sdev->dev.of_node;
 	struct regmap *regmap;
 
+	d42a_stage_write(D42A_STAGE_SPMI_PMIC_PROBE);
+
 	if (of_property_read_bool(root, "qcom,can-sleep"))
 		regmap = devm_regmap_init_spmi_ext(sdev,
 						&spmi_regmap_can_sleep_config);
@@ -144,16 +147,14 @@ static int pmic_spmi_probe(struct spmi_device *sdev)
 	if (sdev->usid % 2 == 0)
 		pmic_spmi_show_revid(regmap, &sdev->dev);
 
+	d42a_stage_write(D42A_STAGE_SPMI_PMIC_READY);
 	return devm_of_platform_populate(&sdev->dev);
 }
 
 MODULE_DEVICE_TABLE(of, pmic_spmi_id_table);
 
-static void pmic_spmi_remove(struct spmi_device *sdev) {}
-
 static struct spmi_driver pmic_spmi_driver = {
 	.probe = pmic_spmi_probe,
-	.remove = pmic_spmi_remove,
 	.driver = {
 		.name = "pmic-spmi",
 		.of_match_table = pmic_spmi_id_table,

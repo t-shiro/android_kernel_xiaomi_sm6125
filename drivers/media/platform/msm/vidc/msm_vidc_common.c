@@ -131,6 +131,8 @@ int msm_comm_hal_to_v4l2(int id, int value)
 		}
 	case V4L2_CID_MPEG_VIDEO_H264_LEVEL:
 		switch (value) {
+		case HAL_H264_LEVEL_UNKNOWN:
+			return V4L2_MPEG_VIDEO_H264_LEVEL_UNKNOWN;
 		case HAL_H264_LEVEL_1:
 			return V4L2_MPEG_VIDEO_H264_LEVEL_1_0;
 		case HAL_H264_LEVEL_1b:
@@ -255,6 +257,8 @@ int msm_comm_hal_to_v4l2(int id, int value)
 		goto unknown_value;
 	}
 	case V4L2_CID_MPEG_VIDC_VIDEO_VP8_PROFILE_LEVEL:
+		if (!value)
+			return V4L2_MPEG_VIDC_VIDEO_VP8_UNUSED;
 		switch (value) {
 		case HAL_VP8_LEVEL_VERSION_0:
 			return V4L2_MPEG_VIDC_VIDEO_VP8_VERSION_0;
@@ -281,6 +285,8 @@ int msm_comm_hal_to_v4l2(int id, int value)
 			goto unknown_value;
 		}
 	case V4L2_CID_MPEG_VIDC_VIDEO_VP9_LEVEL:
+		if (!value)
+			return V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_UNUSED;
 		switch (value) {
 		case HAL_VP9_LEVEL_1:
 			return V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_1;
@@ -332,6 +338,17 @@ int msm_comm_hal_to_v4l2(int id, int value)
 		default:
 			goto unknown_value;
 		}
+	case V4L2_CID_MPEG_VIDC_VIDEO_QP_MASK:
+	case V4L2_CID_MPEG_VIDC_VIDEO_I_FRAME_QP:
+	case V4L2_CID_MPEG_VIDC_VIDEO_P_FRAME_QP:
+	case V4L2_CID_MPEG_VIDC_VIDEO_B_FRAME_QP:
+	case V4L2_CID_MPEG_VIDC_VIDEO_I_FRAME_QP_MIN:
+	case V4L2_CID_MPEG_VIDC_VIDEO_P_FRAME_QP_MIN:
+	case V4L2_CID_MPEG_VIDC_VIDEO_B_FRAME_QP_MIN:
+	case V4L2_CID_MPEG_VIDC_VIDEO_I_FRAME_QP_MAX:
+	case V4L2_CID_MPEG_VIDC_VIDEO_P_FRAME_QP_MAX:
+	case V4L2_CID_MPEG_VIDC_VIDEO_B_FRAME_QP_MAX:
+		return value;
 	}
 
 unknown_value:
@@ -419,6 +436,8 @@ int msm_comm_v4l2_to_hal(int id, int value)
 			goto unknown_value;
 		}
 	case V4L2_CID_MPEG_VIDC_VIDEO_VP8_PROFILE_LEVEL:
+		if (!value)
+			return HAL_VP8_LEVEL_UNUSED;
 		switch (value) {
 		case V4L2_MPEG_VIDC_VIDEO_VP8_VERSION_0:
 			return HAL_VP8_LEVEL_VERSION_0;
@@ -430,6 +449,50 @@ int msm_comm_v4l2_to_hal(int id, int value)
 			return HAL_VP8_LEVEL_VERSION_3;
 		case V4L2_MPEG_VIDC_VIDEO_VP8_UNUSED:
 			return HAL_VP8_LEVEL_UNUSED;
+		default:
+			goto unknown_value;
+		}
+	case V4L2_CID_MPEG_VIDC_VIDEO_VP9_PROFILE:
+		switch (value) {
+		case V4L2_MPEG_VIDC_VIDEO_VP9_PROFILE_P0:
+			return HAL_VP9_PROFILE_P0;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_PROFILE_P2_10:
+			return HAL_VP9_PROFILE_P2_10;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_PROFILE_UNUSED:
+			return HAL_VP9_PROFILE_UNUSED;
+		default:
+			goto unknown_value;
+		}
+	case V4L2_CID_MPEG_VIDC_VIDEO_VP9_LEVEL:
+		if (!value)
+			return HAL_VP9_LEVEL_UNUSED;
+		switch (value) {
+		case V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_1:
+			return HAL_VP9_LEVEL_1;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_11:
+			return HAL_VP9_LEVEL_11;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_2:
+			return HAL_VP9_LEVEL_2;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_21:
+			return HAL_VP9_LEVEL_21;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_3:
+			return HAL_VP9_LEVEL_3;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_31:
+			return HAL_VP9_LEVEL_31;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_4:
+			return HAL_VP9_LEVEL_4;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_41:
+			return HAL_VP9_LEVEL_41;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_5:
+			return HAL_VP9_LEVEL_5;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_51:
+			return HAL_VP9_LEVEL_51;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_6:
+			return HAL_VP9_LEVEL_6;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_61:
+			return HAL_VP9_LEVEL_61;
+		case V4L2_MPEG_VIDC_VIDEO_VP9_LEVEL_UNUSED:
+			return HAL_VP9_LEVEL_UNUSED;
 		default:
 			goto unknown_value;
 		}
@@ -560,6 +623,17 @@ int msm_comm_v4l2_to_hal(int id, int value)
 		default:
 			goto unknown_value;
 		}
+	case V4L2_CID_MPEG_VIDC_VIDEO_QP_MASK:
+	case V4L2_CID_MPEG_VIDC_VIDEO_I_FRAME_QP:
+	case V4L2_CID_MPEG_VIDC_VIDEO_P_FRAME_QP:
+	case V4L2_CID_MPEG_VIDC_VIDEO_B_FRAME_QP:
+	case V4L2_CID_MPEG_VIDC_VIDEO_I_FRAME_QP_MIN:
+	case V4L2_CID_MPEG_VIDC_VIDEO_P_FRAME_QP_MIN:
+	case V4L2_CID_MPEG_VIDC_VIDEO_B_FRAME_QP_MIN:
+	case V4L2_CID_MPEG_VIDC_VIDEO_I_FRAME_QP_MAX:
+	case V4L2_CID_MPEG_VIDC_VIDEO_P_FRAME_QP_MAX:
+	case V4L2_CID_MPEG_VIDC_VIDEO_B_FRAME_QP_MAX:
+		return value;
 	}
 
 unknown_value:
@@ -3697,11 +3771,6 @@ static int set_output_buffers(struct msm_vidc_inst *inst,
 	output_buf->buffer_count_actual = output_buf->buffer_count_min_host =
 		output_buf->buffer_count_min;
 
-	dprintk(VIDC_DBG,
-		"output: num = %d, size = %d\n",
-		output_buf->buffer_count_actual,
-		output_buf->buffer_size);
-
 	buffer_size = output_buf->buffer_size;
 	b.buffer_type = buffer_type;
 	b.buffer_size = buffer_size;
@@ -4466,6 +4535,21 @@ int msm_comm_qbuf(struct msm_vidc_inst *inst, struct msm_vidc_buffer *mbuf)
 	if (inst->state != MSM_VIDC_START_DONE) {
 		mbuf->flags |= MSM_VIDC_FLAG_DEFERRED;
 		print_vidc_buffer(VIDC_DBG, "qbuf deferred", inst, mbuf);
+		return 0;
+	}
+
+	if (inst->session_type == MSM_VIDC_DECODER &&
+			mbuf->vvb.vb2_buf.type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE &&
+			inst->in_reconfig &&
+			msm_comm_get_stream_output_mode(inst) ==
+			HAL_VIDEO_DECODER_SECONDARY) {
+		/*
+		 * Secondary decoder reconfig needs CAPTURE buffers to stay
+		 * deferred until the restart path has re-established output
+		 * buffers and issued session_continue().
+		 */
+		mbuf->flags |= MSM_VIDC_FLAG_DEFERRED;
+		print_vidc_buffer(VIDC_DBG, "qbuf deferred (reconfig)", inst, mbuf);
 		return 0;
 	}
 
@@ -5597,6 +5681,33 @@ int msm_vidc_check_scaling_supported(struct msm_vidc_inst *inst)
 {
 	u32 x_min, x_max, y_min, y_max;
 	u32 input_height, input_width, output_height, output_width;
+
+	/*
+	 * Generic V4L2 stateful VP9 userspace may start the decoder with a small
+	 * placeholder CAPTURE size and wait for the first source-change event
+	 * before reallocating the real output buffers. The msm_vidc decoder later
+	 * updates both OUTPUT/CAPTURE sizes from reconfig_width/reconfig_height,
+	 * but this initial scaling check still runs against the placeholder size
+	 * and rejects the stream before firmware can parse headers and raise that
+	 * event.
+	 *
+	 * Keep the bypass narrow: only the first VP9 decoder start with mismatched
+	 * OUTPUT/CAPTURE dimensions is exempted. Reconfigurations continue to use
+	 * the normal scaling guard.
+	 */
+	if (inst->session_type == MSM_VIDC_DECODER &&
+	    inst->fmts[OUTPUT_PORT].fourcc == V4L2_PIX_FMT_VP9 &&
+	    !inst->in_reconfig &&
+	    inst->prop.height[OUTPUT_PORT] && inst->prop.width[OUTPUT_PORT] &&
+	    inst->prop.height[CAPTURE_PORT] && inst->prop.width[CAPTURE_PORT] &&
+	    (inst->prop.height[OUTPUT_PORT] != inst->prop.height[CAPTURE_PORT] ||
+	     inst->prop.width[OUTPUT_PORT] != inst->prop.width[CAPTURE_PORT])) {
+		dprintk(VIDC_INFO,
+			"Skip initial VP9 scaling check input=%ux%u output=%ux%u\n",
+			inst->prop.width[OUTPUT_PORT], inst->prop.height[OUTPUT_PORT],
+			inst->prop.width[CAPTURE_PORT], inst->prop.height[CAPTURE_PORT]);
+		return 0;
+	}
 
 	if (inst->grid_enable > 0) {
 		dprintk(VIDC_DBG, "Skip scaling check for HEIC\n");

@@ -239,10 +239,12 @@ void wakeup_source_remove(struct wakeup_source *ws)
 
 	del_timer_sync(&ws->timer);
 	/*
-	 * Clear timer.function to make wakeup_source_not_registered() treat
-	 * this wakeup source as not registered.
+	 * Keep the callback installed so a racing late expiry cannot jump
+	 * through a NULL function pointer. Redirect the timer payload to the
+	 * dummy deleted wakeup source instead so wakeup_source_not_registered()
+	 * still treats this wakeup source as unregistered.
 	 */
-	ws->timer.function = NULL;
+	ws->timer.data = (unsigned long)&deleted_ws;
 }
 EXPORT_SYMBOL_GPL(wakeup_source_remove);
 

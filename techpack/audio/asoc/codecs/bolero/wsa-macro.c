@@ -937,6 +937,9 @@ static int wsa_macro_mclk_reset(struct device *dev)
 	struct wsa_macro_priv *wsa_priv = dev_get_drvdata(dev);
 	int count = 0;
 
+	if (!wsa_priv->wsa_core_clk || !wsa_priv->wsa_npl_clk)
+		return 0;
+
 	mutex_lock(&wsa_priv->clk_lock);
 	while (__clk_is_enabled(wsa_priv->wsa_core_clk)) {
 		clk_disable_unprepare(wsa_priv->wsa_npl_clk);
@@ -961,6 +964,9 @@ static int wsa_macro_mclk_ctrl(struct device *dev, bool enable)
 
 	if (!wsa_priv)
 		return -EINVAL;
+
+	if (!wsa_priv->wsa_core_clk || !wsa_priv->wsa_npl_clk)
+		return 0;
 
 	mutex_lock(&wsa_priv->clk_lock);
 	if (enable) {
@@ -2740,8 +2746,9 @@ static int wsa_swrm_clock(void *handle, bool enable)
 					BOLERO_CDC_WSA_CLK_RST_CTRL_SWR_CONTROL,
 					0x02, 0x00);
 			wsa_priv->reset_swr = false;
-			msm_cdc_pinctrl_select_active_state(
-						wsa_priv->wsa_swr_gpio_p);
+			if (wsa_priv->wsa_swr_gpio_p)
+				msm_cdc_pinctrl_select_active_state(
+					wsa_priv->wsa_swr_gpio_p);
 		}
 		wsa_priv->swr_clk_users++;
 	} else {
@@ -2756,8 +2763,9 @@ static int wsa_swrm_clock(void *handle, bool enable)
 			regmap_update_bits(regmap,
 				BOLERO_CDC_WSA_CLK_RST_CTRL_SWR_CONTROL,
 				0x01, 0x00);
-			msm_cdc_pinctrl_select_sleep_state(
-						wsa_priv->wsa_swr_gpio_p);
+			if (wsa_priv->wsa_swr_gpio_p)
+				msm_cdc_pinctrl_select_sleep_state(
+					wsa_priv->wsa_swr_gpio_p);
 			wsa_macro_mclk_enable(wsa_priv, 0, true);
 		}
 	}
@@ -2986,11 +2994,10 @@ static int wsa_macro_probe(struct platform_device *pdev)
 	}
 	wsa_priv->wsa_swr_gpio_p = of_parse_phandle(pdev->dev.of_node,
 					"qcom,wsa-swr-gpios", 0);
-	if (!wsa_priv->wsa_swr_gpio_p) {
-		dev_err(&pdev->dev, "%s: swr_gpios handle not provided!\n",
-			__func__);
-		return -EINVAL;
-	}
+	if (!wsa_priv->wsa_swr_gpio_p)
+		dev_warn(&pdev->dev,
+			 "%s: swr_gpios handle not provided, continuing without pinctrl toggle\n",
+			 __func__);
 	wsa_io_base = devm_ioremap(&pdev->dev,
 				   wsa_base_addr, WSA_MACRO_MAX_OFFSET);
 	if (!wsa_io_base) {
@@ -3012,18 +3019,18 @@ static int wsa_macro_probe(struct platform_device *pdev)
 	wsa_core_clk = devm_clk_get(&pdev->dev, "wsa_core_clk");
 	if (IS_ERR(wsa_core_clk)) {
 		ret = PTR_ERR(wsa_core_clk);
-		dev_err(&pdev->dev, "%s: clk get %s failed\n",
-			__func__, "wsa_core_clk");
-		return ret;
+		dev_warn(&pdev->dev, "%s: clk get %s failed %d, continuing without direct clk handles\n",
+			 __func__, "wsa_core_clk", ret);
+		wsa_core_clk = NULL;
 	}
 	wsa_priv->wsa_core_clk = wsa_core_clk;
 	/* Register npl clk for soundwire */
 	wsa_npl_clk = devm_clk_get(&pdev->dev, "wsa_npl_clk");
 	if (IS_ERR(wsa_npl_clk)) {
 		ret = PTR_ERR(wsa_npl_clk);
-		dev_err(&pdev->dev, "%s: clk get %s failed\n",
-			__func__, "wsa_npl_clk");
-		return ret;
+		dev_warn(&pdev->dev, "%s: clk get %s failed %d, continuing without direct clk handles\n",
+			 __func__, "wsa_npl_clk", ret);
+		wsa_npl_clk = NULL;
 	}
 	wsa_priv->wsa_npl_clk = wsa_npl_clk;
 

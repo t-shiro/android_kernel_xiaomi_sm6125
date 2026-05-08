@@ -173,7 +173,10 @@ int read_range_data_from_node(struct device_node *node,
 
 	rc = of_property_count_elems_of_size(node, prop_str, sizeof(u32));
 	if (rc < 0) {
-		pr_err("Count %s failed, rc=%d\n", prop_str, rc);
+		if (rc == -EINVAL || rc == -ENODATA)
+			pr_debug("Count %s failed, rc=%d\n", prop_str, rc);
+		else
+			pr_err("Count %s failed, rc=%d\n", prop_str, rc);
 		return rc;
 	}
 

@@ -29,6 +29,11 @@
 
 #include "internal.h"
 
+static bool d42a_trace_madvise_task(void)
+{
+	return false;
+}
+
 /*
  * Any behaviour which results in changes to the vma->vm_flags needs to
  * take mmap_sem for writing. Others, which simply traverse vmas, need
@@ -797,6 +802,11 @@ SYSCALL_DEFINE3(madvise, unsigned long, start, size_t, len_in, int, behavior)
 	int write;
 	size_t len;
 	struct blk_plug plug;
+
+	if (d42a_trace_madvise_task())
+		pr_info("D42A_MM madvise current=%s[%d] mm=%px start=%lx len=%zx behavior=%d\n",
+			current->comm, task_pid_nr(current), current->mm,
+			start, len_in, behavior);
 
 	start = untagged_addr(start);
 

@@ -1,0 +1,25 @@
+&tlmm {
+	VLED_3P3V_EN_pins:fingerprint_vdd_pins {
+		mux {
+			pins = "gpio24";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio24";
+			driver-strength = <2>;
+			bias-pull-up;
+		};
+	};
+};
+
+&soc {
+	goodix_fp {
+		status = "okay";
+		compatible = "goodix,fingerprint";
+		interrupt-parent = <&tlmm>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&VLED_3P3V_EN_pins>;
+		fp-gpio-irq = <&tlmm 92 0x00>;
+		fp-gpio-reset = <&tlmm 93 0x00>;
+	};
+};

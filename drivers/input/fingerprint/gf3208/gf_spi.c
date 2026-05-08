@@ -43,6 +43,7 @@
 #include <linux/mdss_io_util.h>
 //#include <linux/wakelock.h>
 #include <linux/proc_fs.h>
+#include <linux/seq_file.h>
 #include "gf_spi.h"
 #include <linux/unistd.h>
 #include <linux/delay.h>

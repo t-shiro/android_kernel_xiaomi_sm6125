@@ -178,6 +178,36 @@ do {	\
 		ipc_log_string(ilc, "[%s]: "x, __func__, ##__VA_ARGS__); \
 } while (0)
 
+static void qcom_smp2p_log_irq_state(struct qcom_smp2p *smp2p,
+					 const char *tag)
+{
+	struct irq_data *irq_data;
+	struct smp2p_smem_item *in;
+	struct smp2p_smem_item *out;
+
+	if (!smp2p)
+		return;
+
+	irq_data = irq_get_irq_data(smp2p->irq);
+	in = smp2p->in;
+	out = smp2p->out;
+	dev_dbg(smp2p->dev,
+		"d42a smp2p %s irq=%d wake_set=%d wake_armed=%d disabled=%d open=%d valid=%u local=%u remote=%u in_magic=0x%08x in_pid=%d->%d in_entries=%u in_flags=0x%08x out_valid=%u out_flags=0x%08x\n",
+		tag, smp2p->irq,
+		irq_data ? irqd_is_wakeup_set(irq_data) : -1,
+		irq_data ? irqd_is_wakeup_armed(irq_data) : -1,
+		irq_data ? irqd_irq_disabled(irq_data) : -1,
+		smp2p->open, smp2p->valid_entries, smp2p->local_pid,
+		smp2p->remote_pid,
+		in ? in->magic : 0,
+		in ? in->local_pid : -1,
+		in ? in->remote_pid : -1,
+		in ? in->valid_entries : 0,
+		in ? in->flags : 0,
+		out ? out->valid_entries : 0,
+		out ? out->flags : 0);
+}
+
 static void qcom_smp2p_kick(struct qcom_smp2p *smp2p)
 {
 	/* Make sure any updated data is written before the kick */
@@ -322,6 +352,7 @@ static irqreturn_t qcom_smp2p_intr(int irq, void *data)
 	unsigned int pid = smp2p->remote_pid;
 	size_t size;
 
+	qcom_smp2p_log_irq_state(smp2p, "irq_thread_enter");
 	in = smp2p->in;
 
 	/* Acquire smem item, if not already found */
@@ -350,6 +381,7 @@ static irqreturn_t qcom_smp2p_intr(int irq, void *data)
 	}
 
 out:
+	qcom_smp2p_log_irq_state(smp2p, "irq_thread_exit");
 	__pm_relax(&smp2p->ws);
 	return IRQ_HANDLED;
 }
@@ -435,16 +467,15 @@ static int qcom_smp2p_inbound_entry(struct qcom_smp2p *smp2p,
 static int smp2p_update_bits(void *data, u32 mask, u32 value)
 {
 	struct smp2p_entry *entry = data;
-	unsigned long flags;
 	u32 orig;
 	u32 val;
 
-	spin_lock_irqsave(&entry->lock, flags);
+	spin_lock(&entry->lock);
 	val = orig = readl(entry->value);
 	val &= ~mask;
 	val |= value;
 	writel(val, entry->value);
-	spin_unlock_irqrestore(&entry->lock, flags);
+	spin_unlock(&entry->lock);
 	SMP2P_INFO("%d: %s: orig:0x%0x new:0x%0x\n",
 		   entry->smp2p->remote_pid, entry->name, orig, val);
 
@@ -540,7 +571,6 @@ static int smp2p_parse_ipc(struct qcom_smp2p *smp2p)
 	}
 
 	smp2p->ipc_regmap = syscon_node_to_regmap(syscon);
-	of_node_put(syscon);
 	if (IS_ERR(smp2p->ipc_regmap))
 		return PTR_ERR(smp2p->ipc_regmap);
 
@@ -686,6 +716,7 @@ static int qcom_smp2p_probe(struct platform_device *pdev)
 		goto unwind_interfaces;
 	}
 	enable_irq_wake(smp2p->irq);
+	qcom_smp2p_log_irq_state(smp2p, "probe_after_request");
 
 	return 0;
 
@@ -731,6 +762,7 @@ static int qcom_smp2p_restore(struct device *dev)
 	struct platform_device *pdev = container_of(dev, struct
 						platform_device, dev);
 
+	qcom_smp2p_log_irq_state(smp2p, "restore_begin");
 	ret = qcom_smp2p_alloc_outbound_item(smp2p);
 	if (ret < 0)
 		goto print_err;
@@ -762,6 +794,7 @@ static int qcom_smp2p_restore(struct device *dev)
 	enable_irq_wake(smp2p->irq);
 	/* Kick the outgoing edge after allocating entries */
 	qcom_smp2p_kick(smp2p);
+	qcom_smp2p_log_irq_state(smp2p, "restore_end");
 
 print_err:
 	if (ret < 0 && ret != -EEXIST)
@@ -776,6 +809,7 @@ static int qcom_smp2p_freeze(struct device *dev)
 	struct smp2p_entry *entry;
 	struct smp2p_entry *next_entry;
 
+	qcom_smp2p_log_irq_state(smp2p, "freeze_begin");
 	disable_irq_wake(smp2p->irq);
 	/* Walk through the out bound list and release state and entry */
 	list_for_each_entry_safe(entry, next_entry, &smp2p->outbound, node) {
@@ -794,6 +828,7 @@ static int qcom_smp2p_freeze(struct device *dev)
 	smp2p->valid_entries = 0;
 	/* remove wakeup source */
 	wakeup_source_trash(&smp2p->ws);
+	qcom_smp2p_log_irq_state(smp2p, "freeze_end");
 	return 0;
 }
 

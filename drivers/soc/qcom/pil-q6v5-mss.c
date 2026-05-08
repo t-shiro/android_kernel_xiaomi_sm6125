@@ -52,7 +52,9 @@ static void log_modem_sfr(struct modem_data *drv)
 	smem_reason = qcom_smem_get(QCOM_SMEM_HOST_ANY, drv->q6->smem_id,
 								&size);
 	if (IS_ERR(smem_reason) || !size) {
-		pr_err("modem SFR: (unknown, qcom_smem_get failed).\n");
+		long err = IS_ERR(smem_reason) ? PTR_ERR(smem_reason) : 0;
+		pr_err("modem SFR: qcom_smem_get failed err=%ld smem_id=%d size=%zu.\n",
+		       err, drv->q6->smem_id, size);
 		return;
 	}
 	if (!smem_reason[0]) {

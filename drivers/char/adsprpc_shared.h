@@ -34,6 +34,12 @@
 #define FASTRPC_IOCTL_MUNMAP_FD _IOWR('R', 13, struct fastrpc_ioctl_munmap_fd)
 #define FASTRPC_IOCTL_GET_DSP_INFO \
 			_IOWR('R', 16, struct fastrpc_ioctl_dsp_capabilities)
+/*
+ * Newer vendor userspace issues FASTRPC_IOCTL_CONTROL as nr=17.
+ * Accept both numbers during bring-up to preserve compatibility with
+ * older kernel headers and newer DSP RPC daemons.
+ */
+#define FASTRPC_IOCTL_CONTROL_NEW _IOWR('R', 17, struct fastrpc_ioctl_control)
 
 #define FASTRPC_GLINK_GUID "fastrpcglink-apps-dsp"
 #define FASTRPC_SMD_GUID "fastrpcsmd-apps-dsp"

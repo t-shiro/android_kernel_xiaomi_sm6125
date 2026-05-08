@@ -29,6 +29,7 @@
 #include <linux/usb/ch9.h>
 #include <linux/usb/gadget.h>
 #include <linux/usb.h>
+#include <linux/d42a_stage.h>
 
 #include "trace.h"
 
@@ -1373,14 +1374,21 @@ static int udc_bind_to_driver(struct usb_udc *udc, struct usb_gadget_driver *dri
 
 	usb_gadget_udc_set_speed(udc, driver->max_speed);
 
+	d42a_diag_cache("udc.core bind_pre fn=%s", driver->function);
 	ret = driver->bind(udc->gadget, driver);
-	if (ret)
+	if (ret) {
+		d42a_diag_cache("udc.core bind_ret=%d", ret);
 		goto err1;
+	}
+	d42a_diag_cache("udc.core bind_ret=0");
+	d42a_diag_cache("udc.core start_pre");
 	ret = usb_gadget_udc_start(udc);
 	if (ret) {
+		d42a_diag_cache("udc.core start_ret=%d", ret);
 		driver->unbind(udc->gadget);
 		goto err1;
 	}
+	d42a_diag_cache("udc.core start_ret=0");
 	usb_udc_connect_control(udc);
 
 	kobject_uevent(&udc->dev.kobj, KOBJ_CHANGE);
@@ -1492,13 +1500,10 @@ static ssize_t usb_udc_softconn_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t n)
 {
 	struct usb_udc		*udc = container_of(dev, struct usb_udc, dev);
-	ssize_t			ret;
 
-	mutex_lock(&udc_lock);
 	if (!udc->driver) {
 		dev_err(dev, "soft-connect without a gadget driver\n");
-		ret = -EOPNOTSUPP;
-		goto out;
+		return -EOPNOTSUPP;
 	}
 
 	if (sysfs_streq(buf, "connect")) {
@@ -1510,14 +1515,10 @@ static ssize_t usb_udc_softconn_store(struct device *dev,
 		usb_gadget_udc_stop(udc);
 	} else {
 		dev_err(dev, "unsupported command '%s'\n", buf);
-		ret = -EINVAL;
-		goto out;
+		return -EINVAL;
 	}
 
-	ret = n;
-out:
-	mutex_unlock(&udc_lock);
-	return ret;
+	return n;
 }
 static DEVICE_ATTR(soft_connect, S_IWUSR, NULL, usb_udc_softconn_store);
 

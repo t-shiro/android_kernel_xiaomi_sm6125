@@ -21,6 +21,7 @@
 #include "msm_venc.h"
 #include "msm_cvp.h"
 #include "msm_vidc_common.h"
+#include <linux/bitops.h>
 #include <linux/delay.h>
 #include "vidc_hfi_api.h"
 #include "msm_vidc_clocks.h"
@@ -30,6 +31,10 @@
 
 static int try_get_ctrl(struct msm_vidc_inst *inst,
 	struct v4l2_ctrl *ctrl);
+static unsigned int msm_vidc_return_active_vb2_buffers(struct msm_vidc_inst *inst,
+		enum vidc_ports port, u32 tag, const char *reason);
+static unsigned int msm_vidc_return_active_vb2_buffers_locked(struct msm_vidc_inst *inst,
+		enum vidc_ports port, u32 tag, const char *reason);
 
 static int get_poll_flags(void *instance)
 {
@@ -136,6 +141,30 @@ static void msm_vidc_ctrl_get_range(struct v4l2_queryctrl *ctrl,
 	ctrl->minimum = capability->min;
 }
 
+static int msm_vidc_normalize_level_caps(int id, int level)
+{
+	int highest;
+	int level_mask;
+
+	switch (id) {
+	case V4L2_CID_MPEG_VIDC_VIDEO_VP8_PROFILE_LEVEL:
+	case V4L2_CID_MPEG_VIDC_VIDEO_VP9_LEVEL:
+	case V4L2_CID_MPEG_VIDC_VIDEO_MPEG2_LEVEL:
+		if (!level)
+			return level;
+		highest = fls(level);
+		return highest > 0 ? BIT(highest - 1) : level;
+	case V4L2_CID_MPEG_VIDC_VIDEO_HEVC_TIER_LEVEL:
+		level_mask = level & 0x0FFFFFFF;
+		if (!level_mask)
+			return level;
+		highest = fls(level_mask);
+		return (level & 0xF0000000) | BIT(highest - 1);
+	default:
+		return level;
+	}
+}
+
 int msm_vidc_query_ctrl(void *instance, struct v4l2_queryctrl *ctrl)
 {
 	struct msm_vidc_inst *inst = instance;
@@ -217,8 +246,11 @@ int msm_vidc_query_ctrl(void *instance, struct v4l2_queryctrl *ctrl)
 		prof_lev_supp = &inst->capability.profile_level;
 		for (i = 0; i < prof_lev_supp->profile_count; i++) {
 			prof_lev = &prof_lev_supp->profile_level[i];
-			if (max_level < prof_lev->level)
-				max_level = prof_lev->level;
+			int level = msm_vidc_normalize_level_caps(ctrl->id,
+					prof_lev->level);
+
+			if (max_level < level)
+				max_level = level;
 		}
 		ctrl->maximum = msm_comm_hal_to_v4l2(ctrl->id, max_level);
 		if (ctrl->maximum == -EINVAL) {
@@ -315,6 +347,13 @@ int msm_vidc_g_fmt(void *instance, struct v4l2_format *f)
 			inst->prop.height[port]);
 	f->fmt.pix_mp.plane_fmt[0].sizeimage = VENUS_BUFFER_SIZE(color_format,
 			inst->prop.width[port], inst->prop.height[port]);
+	if (port == CAPTURE_PORT && inst->session_type == MSM_VIDC_DECODER &&
+			msm_comm_get_stream_output_mode(inst) ==
+			HAL_VIDEO_DECODER_SECONDARY) {
+		if (inst->bufq[port].plane_sizes[0])
+			f->fmt.pix_mp.plane_fmt[0].sizeimage =
+				inst->bufq[port].plane_sizes[0];
+	}
 
 	dprintk(VIDC_DBG,
 		"g_fmt: %x : type %d wxh %dx%d pixelfmt %#x num_planes %d size[0] %d size[1] %d in_reconfig %d\n",
@@ -493,6 +532,18 @@ int msm_vidc_release_buffer(void *instance, int type, unsigned int index)
 		if (mbuf->flags & MSM_VIDC_FLAG_RBR_PENDING) {
 			print_vidc_buffer(VIDC_DBG,
 				"skip rel buf (rbr pending)", inst, mbuf);
+			continue;
+		}
+
+		if (inst->in_reconfig &&
+				vb2->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
+			/*
+			 * Dynamic-buffer-mode decoder reconfig can still hold
+			 * references to the old CAPTURE buffers after userspace
+			 * streams them off. Keep them mapped until firmware
+			 * returns them through the existing RBR path.
+			 */
+			mbuf->flags |= MSM_VIDC_FLAG_RBR_PENDING;
 			continue;
 		}
 
@@ -1088,12 +1139,15 @@ static inline int start_streaming(struct msm_vidc_inst *inst)
 	struct hfi_device *hdev;
 	struct hal_buffer_size_minimum b;
 	struct hal_buffer_requirements *bufreq;
+	struct hal_buffer_requirements *bufreq_output2;
 	u32 rc_mode;
+	u32 output_mode;
 	int value = 0;
 
 	dprintk(VIDC_DBG, "%s: %x : inst %pK\n", __func__,
 		hash32_ptr(inst->session), inst);
 	hdev = inst->core->device;
+	output_mode = msm_comm_get_stream_output_mode(inst);
 
 	if (inst->session_type == MSM_VIDC_ENCODER) {
 		rc = msm_vidc_set_rotation(inst);
@@ -1181,14 +1235,15 @@ static inline int start_streaming(struct msm_vidc_inst *inst)
 		goto fail_start;
 	}
 
-	if (msm_comm_get_stream_output_mode(inst) ==
-			HAL_VIDEO_DECODER_SECONDARY) {
+	if (output_mode == HAL_VIDEO_DECODER_SECONDARY) {
 		b.buffer_type = HAL_BUFFER_OUTPUT2;
 	} else {
 		b.buffer_type = HAL_BUFFER_OUTPUT;
 	}
 
 	rc = msm_comm_try_get_bufreqs(inst);
+	bufreq = get_buff_req_buffer(inst, HAL_BUFFER_OUTPUT);
+	bufreq_output2 = get_buff_req_buffer(inst, HAL_BUFFER_OUTPUT2);
 
 	b.buffer_size = inst->bufq[CAPTURE_PORT].plane_sizes[0];
 	rc = call_hfi_op(hdev, session_set_property,
@@ -1204,8 +1259,7 @@ static inline int start_streaming(struct msm_vidc_inst *inst)
 	}
 
 	if (inst->session_type == MSM_VIDC_DECODER &&
-		msm_comm_get_stream_output_mode(inst) ==
-			HAL_VIDEO_DECODER_SECONDARY) {
+		output_mode == HAL_VIDEO_DECODER_SECONDARY) {
 		bufreq = get_buff_req_buffer(inst,
 			HAL_BUFFER_OUTPUT);
 		if (!bufreq) {
@@ -1244,8 +1298,7 @@ static inline int start_streaming(struct msm_vidc_inst *inst)
 		goto fail_start;
 	}
 
-	if (msm_comm_get_stream_output_mode(inst) ==
-			HAL_VIDEO_DECODER_SECONDARY) {
+	if (output_mode == HAL_VIDEO_DECODER_SECONDARY) {
 		rc = msm_comm_set_output_buffers(inst);
 		if (rc) {
 			dprintk(VIDC_ERR,
@@ -1289,8 +1342,7 @@ static inline int start_streaming(struct msm_vidc_inst *inst)
 
 	msm_clock_data_reset(inst);
 
-	if (msm_comm_get_stream_output_mode(inst) ==
-			HAL_VIDEO_DECODER_SECONDARY) {
+	if (output_mode == HAL_VIDEO_DECODER_SECONDARY) {
 		rc = msm_comm_queue_output_buffers(inst);
 		if (rc) {
 			dprintk(VIDC_ERR,
@@ -1300,9 +1352,10 @@ static inline int start_streaming(struct msm_vidc_inst *inst)
 	}
 
 fail_start:
-	if (rc)
+	if (rc) {
 		dprintk(VIDC_ERR, "%s: inst %pK session %x failed to start\n",
 			__func__, inst, hash32_ptr(inst->session));
+	}
 	return rc;
 }
 
@@ -1416,6 +1469,8 @@ static void msm_vidc_stop_streaming(struct vb2_queue *q)
 {
 	struct msm_vidc_inst *inst;
 	int rc = 0;
+	unsigned int returned = 0;
+	enum vidc_ports port;
 
 	if (!q || !q->drv_priv) {
 		dprintk(VIDC_ERR, "Invalid input, q = %pK\n", q);
@@ -1424,14 +1479,42 @@ static void msm_vidc_stop_streaming(struct vb2_queue *q)
 
 	inst = q->drv_priv;
 	dprintk(VIDC_DBG, "Streamoff called on: %d capability\n", q->type);
+	port = (q->type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE) ?
+			OUTPUT_PORT : CAPTURE_PORT;
+
+	/*
+	 * vb2 requires stop_streaming() to return every ACTIVE buffer that is
+	 * still owned by the driver for the queue being cancelled, even when the
+	 * peer port remains streaming or firmware teardown has not started yet.
+	 */
+	if (inst->session_type == MSM_VIDC_DECODER)
+		returned = msm_vidc_return_active_vb2_buffers_locked(inst, port,
+				VIDC_DBG, "streamoff return vb2");
 	switch (q->type) {
 	case V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE:
 		if (!inst->bufq[CAPTURE_PORT].vb2_bufq.streaming)
 			rc = stop_streaming(inst);
 		break;
 	case V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE:
-		if (!inst->bufq[OUTPUT_PORT].vb2_bufq.streaming)
+		if (inst->session_type == MSM_VIDC_DECODER &&
+				inst->in_reconfig &&
+				msm_comm_get_stream_output_mode(inst) ==
+				HAL_VIDEO_DECODER_SECONDARY) {
+			/*
+			 * Reconfig streamoff still needs the old CAPTURE mappings
+			 * to stay alive for firmware, but vb2 requires the driver
+			 * to return any ACTIVE buffers before stop_streaming()
+			 * completes. Return them before any state transition wait
+			 * can block this streamoff path.
+			 */
+			if (!returned)
+				returned = msm_vidc_return_active_vb2_buffers_locked(
+						inst, CAPTURE_PORT, VIDC_INFO,
+						"reconfig pre-stop return vb2");
+		}
+		if (!inst->bufq[OUTPUT_PORT].vb2_bufq.streaming) {
 			rc = stop_streaming(inst);
+		}
 		break;
 	default:
 		dprintk(VIDC_ERR,
@@ -1587,6 +1670,48 @@ static inline int vb2_bufq_init(struct msm_vidc_inst *inst,
 	q->allow_zero_bytesused = !V4L2_TYPE_IS_OUTPUT(type);
 	q->copy_timestamp = 1;
 	return vb2_queue_init(q);
+}
+
+static unsigned int __msm_vidc_return_active_vb2_buffers(struct msm_vidc_inst *inst,
+		enum vidc_ports port, u32 tag, const char *reason)
+{
+	struct vb2_queue *q = &inst->bufq[port].vb2_bufq;
+	struct vb2_buffer *vb;
+	unsigned int i;
+	unsigned int returned = 0;
+
+	for (i = 0; i < q->num_buffers; ++i) {
+		vb = q->bufs[i];
+		if (!vb)
+			continue;
+		if (vb->state != VB2_BUF_STATE_ACTIVE)
+			continue;
+
+		vb->planes[0].bytesused = 0;
+		print_vb2_buffer(tag, reason, inst, vb);
+		vb2_buffer_done(vb, VB2_BUF_STATE_ERROR);
+		returned++;
+	}
+	return returned;
+}
+
+static unsigned int msm_vidc_return_active_vb2_buffers_locked(
+		struct msm_vidc_inst *inst, enum vidc_ports port, u32 tag,
+		const char *reason)
+{
+	return __msm_vidc_return_active_vb2_buffers(inst, port, tag, reason);
+}
+
+static unsigned int msm_vidc_return_active_vb2_buffers(struct msm_vidc_inst *inst,
+		enum vidc_ports port, u32 tag, const char *reason)
+{
+	unsigned int returned;
+
+	mutex_lock(&inst->bufq[port].lock);
+	returned = __msm_vidc_return_active_vb2_buffers(inst, port, tag, reason);
+	mutex_unlock(&inst->bufq[port].lock);
+
+	return returned;
 }
 
 static int setup_event_queue(void *inst,
@@ -2062,7 +2187,6 @@ static void msm_vidc_cleanup_instance(struct msm_vidc_inst *inst)
 {
 	struct msm_vidc_buffer *temp, *dummy;
 	struct getprop_buf *temp_prop, *dummy_prop;
-	struct list_head *ptr, *next;
 	enum vidc_ports ports[] = {OUTPUT_PORT, CAPTURE_PORT};
 	int c = 0;
 
@@ -2071,23 +2195,9 @@ static void msm_vidc_cleanup_instance(struct msm_vidc_inst *inst)
 		return;
 	}
 
-	for (c = 0; c < ARRAY_SIZE(ports); ++c) {
-		enum vidc_ports port = ports[c];
-
-		mutex_lock(&inst->bufq[port].lock);
-		list_for_each_safe(ptr, next,
-				&inst->bufq[port].vb2_bufq.queued_list) {
-			struct vb2_buffer *vb = container_of(ptr,
-					struct vb2_buffer, queued_entry);
-			if (vb->state == VB2_BUF_STATE_ACTIVE) {
-				vb->planes[0].bytesused = 0;
-				print_vb2_buffer(VIDC_ERR, "undequeud vb2",
-					inst, vb);
-				vb2_buffer_done(vb, VB2_BUF_STATE_ERROR);
-			}
-		}
-		mutex_unlock(&inst->bufq[port].lock);
-	}
+	for (c = 0; c < ARRAY_SIZE(ports); ++c)
+		msm_vidc_return_active_vb2_buffers(inst, ports[c],
+				VIDC_ERR, "undequeud vb2");
 
 	mutex_lock(&inst->registeredbufs.lock);
 	list_for_each_entry_safe(temp, dummy, &inst->registeredbufs.list,
@@ -2255,4 +2365,3 @@ int msm_vidc_suspend(int core_id)
 	return msm_comm_suspend(core_id);
 }
 EXPORT_SYMBOL(msm_vidc_suspend);
-

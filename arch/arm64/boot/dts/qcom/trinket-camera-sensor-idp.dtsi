@@ -85,28 +85,33 @@
 		reg = <0>;
 		compatible = "qcom,eeprom";
 		cam_vio-supply = <&L12A>;
-		cam_vana-supply = <&L3P>;
-		cam_vdig-supply = <&L2P>;
 		cam_clk-supply = <&camss_top_gdsc>;
 		cam_vaf-supply = <&L5P>;
-		qcom,cam-vreg-name = "cam_vio", "cam_vana", "cam_vdig",
-				"cam_clk", "cam_vaf";
-		qcom,cam-vreg-min-voltage = <1800000 2800000 1104000 0 2800000>;
-		qcom,cam-vreg-max-voltage = <1800000 2800000 1104000 0 2800000>;
-		qcom,cam-vreg-op-mode = <0 80000 105000 0 100000>;
+		qcom,cam-vreg-name = "cam_vio", "cam_clk", "cam_vaf";
+		qcom,cam-vreg-min-voltage = <1800000 0 2800000>;
+		qcom,cam-vreg-max-voltage = <1800000 0 2800000>;
+		qcom,cam-vreg-op-mode = <80000 0 100000>;
 		qcom,gpio-no-mux = <0>;
 		pinctrl-names = "cam_default", "cam_suspend";
 		pinctrl-0 = <&cam_sensor_mclk0_active
-				&cam_sensor_rear_active>;
+				&cam_sensor_rear_active
+				&camera_vana_en_default
+				&camera_vdig_en_default>;
 		pinctrl-1 = <&cam_sensor_mclk0_suspend
 				&cam_sensor_rear_suspend>;
 		gpios = <&tlmm 34 0>,
-			<&tlmm 48 0>;
+			<&tlmm 48 0>,
+			<&tlmm 41 0>,
+			<&tlmm 119 0>;
 		qcom,gpio-reset = <1>;
-		qcom,gpio-req-tbl-num = <0 1>;
-		qcom,gpio-req-tbl-flags = <1 0>;
+		qcom,gpio-vana = <2>;
+		qcom,gpio-vdig = <3>;
+		qcom,gpio-req-tbl-num = <0 1 2 3>;
+		qcom,gpio-req-tbl-flags = <1 0 0 0>;
 		qcom,gpio-req-tbl-label = "CAMIF_MCLK0",
-					"CAM_RESET0";
+					"CAM_RESET0",
+					"CAM_VANA",
+					"CAM_VDIG";
 		qcom,sensor-position = <0>;
 		qcom,cci-master = <0>;
 		status = "ok";
@@ -124,30 +129,30 @@
 		cam_vana-supply = <&L4P>;
 		cam_vdig-supply = <&L1P>;
 		cam_clk-supply = <&camss_top_gdsc>;
-		cam_vaf-supply = <&L5P>;
 		qcom,cam-vreg-name = "cam_vio", "cam_vana", "cam_vdig",
-				"cam_clk", "cam_vaf";
-		qcom,cam-vreg-min-voltage = <1800000 2800000 1200000 0 2800000>;
-		qcom,cam-vreg-max-voltage = <1800000 2800000 1200000 0 2800000>;
-		qcom,cam-vreg-op-mode = <0 80000 105000 0 100000>;
+				"cam_clk";
+		qcom,cam-vreg-min-voltage = <1800000 2800000 1200000 0>;
+		qcom,cam-vreg-max-voltage = <1800000 2800000 1200000 0>;
+		qcom,cam-vreg-op-mode = <0 80000 105000 0>;
 		qcom,gpio-no-mux = <0>;
 		pinctrl-names = "cam_default", "cam_suspend";
-		pinctrl-0 = <&cam_sensor_mclk1_active
-				 &cam_sensor_rear2_active>;
-		pinctrl-1 = <&cam_sensor_mclk1_suspend
-				 &cam_sensor_rear2_suspend>;
-		gpios = <&tlmm 35 0>,
-			<&tlmm 46 0>;
+		pinctrl-0 = <&cam_sensor_mclk2_active
+			&cam_sensor_front_active>;
+		pinctrl-1 = <&cam_sensor_mclk2_suspend
+			&cam_sensor_front_suspend>;
+		gpios = <&tlmm 36 0>,
+		    <&tlmm 42 0>;
 		qcom,gpio-reset = <1>;
 		qcom,gpio-req-tbl-num = <0 1>;
 		qcom,gpio-req-tbl-flags = <1 0>;
-		qcom,gpio-req-tbl-label = "CAMIF_MCLK1",
-					  "CAM_RESET1";
-		qcom,sensor-position = <0>;
+		qcom,gpio-req-tbl-label = "CAMIF_MCLK2",
+				"CAM_RESET2";
+		qcom,sensor-position = <1>;
+		qcom,sensor-mode = <0>;
 		qcom,cci-master = <1>;
 		status = "ok";
-		clocks = <&clock_gcc GCC_CAMSS_MCLK1_CLK_SRC>,
-			<&clock_gcc GCC_CAMSS_MCLK1_CLK>;
+		clocks = <&clock_gcc GCC_CAMSS_MCLK2_CLK_SRC>,
+		    <&clock_gcc GCC_CAMSS_MCLK2_CLK>;
 		clock-names = "cam_src_clk", "cam_clk";
 		qcom,clock-rates = <24000000 0>;
 	};
@@ -181,7 +186,7 @@
 		qcom,sensor-position = <0>;
 		qcom,sensor-mode = <0>;
 		qcom,cci-master = <1>;
-		status = "ok";
+		status = "disabled";
 		clocks = <&clock_gcc GCC_CAMSS_MCLK2_CLK_SRC>,
 		    <&clock_gcc GCC_CAMSS_MCLK2_CLK>;
 		clock-names = "cam_src_clk", "cam_clk";
@@ -199,28 +204,33 @@
 		qcom,eeprom-src = <&eeprom0>;
 		qcom,led-flash-src = <&led_flash0>;
 		cam_vio-supply = <&L12A>;
-		cam_vana-supply = <&L3P>;
-		cam_vdig-supply = <&L2P>;
 		cam_clk-supply = <&camss_top_gdsc>;
 		cam_vaf-supply = <&L5P>;
-		qcom,cam-vreg-name = "cam_vio", "cam_vana", "cam_vdig",
-				"cam_clk", "cam_vaf";
-		qcom,cam-vreg-min-voltage = <1800000 2800000 1104000 0 2800000>;
-		qcom,cam-vreg-max-voltage = <1800000 2800000 1104000 0 2800000>;
-		qcom,cam-vreg-op-mode = <0 80000 105000 0 100000>;
+		qcom,cam-vreg-name = "cam_vio", "cam_clk", "cam_vaf";
+		qcom,cam-vreg-min-voltage = <1800000 0 2800000>;
+		qcom,cam-vreg-max-voltage = <1800000 0 2800000>;
+		qcom,cam-vreg-op-mode = <80000 0 100000>;
 		qcom,gpio-no-mux = <0>;
 		pinctrl-names = "cam_default", "cam_suspend";
 		pinctrl-0 = <&cam_sensor_mclk0_active
-				&cam_sensor_rear_active>;
+				&cam_sensor_rear_active
+				&camera_vana_en_default
+				&camera_vdig_en_default>;
 		pinctrl-1 = <&cam_sensor_mclk0_suspend
 				&cam_sensor_rear_suspend>;
 		gpios = <&tlmm 34 0>,
-			<&tlmm 48 0>;
+			<&tlmm 48 0>,
+			<&tlmm 41 0>,
+			<&tlmm 119 0>;
 		qcom,gpio-reset = <1>;
-		qcom,gpio-req-tbl-num = <0 1>;
-		qcom,gpio-req-tbl-flags = <1 0>;
+		qcom,gpio-vana = <2>;
+		qcom,gpio-vdig = <3>;
+		qcom,gpio-req-tbl-num = <0 1 2 3>;
+		qcom,gpio-req-tbl-flags = <1 0 0 0>;
 		qcom,gpio-req-tbl-label = "CAMIF_MCLK0",
-					"CAM_RESET0";
+					"CAM_RESET0",
+					"CAM_VANA",
+					"CAM_VDIG";
 		qcom,sensor-position = <0>;
 		qcom,sensor-mode = <0>;
 		qcom,cci-master = <0>;
@@ -235,40 +245,38 @@
 		cell-index = <1>;
 		compatible = "qcom,camera";
 		reg = <0x1>;
-		qcom,csiphy-sd-index = <1>;
-		qcom,csid-sd-index = <1>;
+		qcom,csiphy-sd-index = <2>;
+		qcom,csid-sd-index = <2>;
 		qcom,mount-angle = <90>;
-		qcom,actuator-src = <&actuator1>;
 		qcom,eeprom-src = <&eeprom1>;
 		cam_vio-supply = <&L12A>;
 		cam_vana-supply = <&L4P>;
 		cam_vdig-supply = <&L1P>;
 		cam_clk-supply = <&camss_top_gdsc>;
-		cam_vaf-supply = <&L5P>;
 		qcom,cam-vreg-name = "cam_vio", "cam_vana", "cam_vdig",
-				"cam_clk", "cam_vaf";
-		qcom,cam-vreg-min-voltage = <1800000 2800000 1200000 0 2800000>;
-		qcom,cam-vreg-max-voltage = <1800000 2800000 1200000 0 2800000>;
-		qcom,cam-vreg-op-mode = <0 80000 105000 0 100000>;
+				"cam_clk";
+		qcom,cam-vreg-min-voltage = <1800000 2800000 1200000 0>;
+		qcom,cam-vreg-max-voltage = <1800000 2800000 1200000 0>;
+		qcom,cam-vreg-op-mode = <0 80000 105000 0>;
 		qcom,gpio-no-mux = <0>;
 		pinctrl-names = "cam_default", "cam_suspend";
-		pinctrl-0 = <&cam_sensor_mclk1_active
-				 &cam_sensor_rear2_active>;
-		pinctrl-1 = <&cam_sensor_mclk1_suspend
-				 &cam_sensor_rear2_suspend>;
-		gpios = <&tlmm 35 0>,
-			<&tlmm 46 0>;
+		pinctrl-0 = <&cam_sensor_mclk2_active
+				 &cam_sensor_front_active>;
+		pinctrl-1 = <&cam_sensor_mclk2_suspend
+				 &cam_sensor_front_suspend>;
+		gpios = <&tlmm 36 0>,
+			<&tlmm 42 0>;
 		qcom,gpio-reset = <1>;
 		qcom,gpio-req-tbl-num = <0 1>;
 		qcom,gpio-req-tbl-flags = <1 0>;
-		qcom,gpio-req-tbl-label = "CAMIF_MCLK1",
-					  "CAM_RESET1";
-		qcom,sensor-position = <0>;
+		qcom,gpio-req-tbl-label = "CAMIF_MCLK2",
+					"CAM_RESET2";
+		qcom,sensor-position = <1>;
 		qcom,sensor-mode = <0>;
 		qcom,cci-master = <1>;
 		status = "ok";
-		clocks = <&clock_gcc GCC_CAMSS_MCLK1_CLK_SRC>,
-			<&clock_gcc GCC_CAMSS_MCLK1_CLK>;
+		clocks = <&clock_gcc GCC_CAMSS_MCLK2_CLK_SRC>,
+			<&clock_gcc GCC_CAMSS_MCLK2_CLK>;
 		clock-names = "cam_src_clk", "cam_clk";
 		qcom,clock-rates = <24000000 0>;
 	};
@@ -305,7 +313,7 @@
 					"CAM_RESET2";
 		qcom,sensor-mode = <0>;
 		qcom,cci-master = <1>;
-		status = "ok";
+		status = "disabled";
 		clocks = <&clock_gcc GCC_CAMSS_MCLK2_CLK_SRC>,
 			<&clock_gcc GCC_CAMSS_MCLK2_CLK>;
 		clock-names = "cam_src_clk", "cam_clk";
@@ -348,7 +356,7 @@
 		qcom,sensor-position = <1>;
 		qcom,sensor-mode = <0>;
 		qcom,cci-master = <1>;
-		status = "ok";
+		status = "disabled";
 		clocks = <&clock_gcc GCC_CAMSS_MCLK1_CLK_SRC>,
 			<&clock_gcc GCC_CAMSS_MCLK1_CLK>;
 		clock-names = "cam_src_clk", "cam_clk";

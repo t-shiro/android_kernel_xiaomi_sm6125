@@ -2766,19 +2766,22 @@ static int wsa_swrm_clock(void *handle, bool enable)
 	if (enable) {
 		pm_runtime_get_sync(wsa_priv->dev);
 		if (wsa_priv->swr_clk_users == 0) {
-			ret = msm_cdc_pinctrl_select_active_state(
+			if (wsa_priv->wsa_swr_gpio_p) {
+				ret = msm_cdc_pinctrl_select_active_state(
 						wsa_priv->wsa_swr_gpio_p);
-			if (ret < 0) {
-				dev_err_ratelimited(wsa_priv->dev,
-					"%s: wsa swr pinctrl enable failed\n",
-					__func__);
-				pm_runtime_mark_last_busy(wsa_priv->dev);
-				pm_runtime_put_autosuspend(wsa_priv->dev);
-				goto exit;
+				if (ret < 0) {
+					dev_err_ratelimited(wsa_priv->dev,
+						"%s: wsa swr pinctrl enable failed\n",
+						__func__);
+					pm_runtime_mark_last_busy(wsa_priv->dev);
+					pm_runtime_put_autosuspend(wsa_priv->dev);
+					goto exit;
+				}
 			}
 			ret = wsa_macro_mclk_enable(wsa_priv, 1, true);
 			if (ret < 0) {
-				msm_cdc_pinctrl_select_sleep_state(
+				if (wsa_priv->wsa_swr_gpio_p)
+					msm_cdc_pinctrl_select_sleep_state(
 						wsa_priv->wsa_swr_gpio_p);
 				dev_err_ratelimited(wsa_priv->dev,
 					"%s: wsa request clock enable failed\n",
@@ -2816,13 +2819,15 @@ static int wsa_swrm_clock(void *handle, bool enable)
 				BOLERO_CDC_WSA_CLK_RST_CTRL_SWR_CONTROL,
 				0x01, 0x00);
 			wsa_macro_mclk_enable(wsa_priv, 0, true);
-			ret = msm_cdc_pinctrl_select_sleep_state(
+			if (wsa_priv->wsa_swr_gpio_p) {
+				ret = msm_cdc_pinctrl_select_sleep_state(
 						wsa_priv->wsa_swr_gpio_p);
-			if (ret < 0) {
-				dev_err_ratelimited(wsa_priv->dev,
-					"%s: wsa swr pinctrl disable failed\n",
-					__func__);
-				goto exit;
+				if (ret < 0) {
+					dev_err_ratelimited(wsa_priv->dev,
+						"%s: wsa swr pinctrl disable failed\n",
+						__func__);
+					goto exit;
+				}
 			}
 		}
 	}
@@ -3067,11 +3072,13 @@ static int wsa_macro_probe(struct platform_device *pdev)
 	wsa_priv->wsa_swr_gpio_p = of_parse_phandle(pdev->dev.of_node,
 					"qcom,wsa-swr-gpios", 0);
 	if (!wsa_priv->wsa_swr_gpio_p && is_used_wsa_swr_gpio) {
-		dev_err(&pdev->dev, "%s: swr_gpios handle not provided!\n",
-			__func__);
-		return -EINVAL;
+		dev_warn(&pdev->dev,
+			 "%s: swr_gpios handle not provided, continuing without pinctrl toggle\n",
+			 __func__);
+		is_used_wsa_swr_gpio = 0;
 	}
-	if (msm_cdc_pinctrl_get_state(wsa_priv->wsa_swr_gpio_p) < 0 &&
+	if (wsa_priv->wsa_swr_gpio_p &&
+			msm_cdc_pinctrl_get_state(wsa_priv->wsa_swr_gpio_p) < 0 &&
 			is_used_wsa_swr_gpio) {
 		dev_err(&pdev->dev, "%s: failed to get swr pin state\n",
 			__func__);

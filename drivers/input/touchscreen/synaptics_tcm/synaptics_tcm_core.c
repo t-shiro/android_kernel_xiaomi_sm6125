@@ -33,6 +33,7 @@
 #include <linux/gpio.h>
 #include <linux/kthread.h>
 #include <linux/interrupt.h>
+#include <linux/pinctrl/consumer.h>
 #include <linux/regulator/consumer.h>
 #include "synaptics_tcm_core.h"
 

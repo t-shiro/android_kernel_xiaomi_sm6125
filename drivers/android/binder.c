@@ -5085,6 +5085,20 @@ static long binder_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		}
 		break;
 	}
+	case BINDER_ENABLE_ONEWAY_SPAM_DETECTION: {
+		u32 enable;
+
+		if (copy_from_user(&enable, ubuf, sizeof(enable))) {
+			ret = -EINVAL;
+			goto err;
+		}
+		/*
+		 * Android 12+ userspace probes this ioctl, but this 4.14 binder
+		 * driver does not implement oneway-spam detection. Accept the
+		 * request as a no-op to avoid persistent -EINVAL boot spam.
+		 */
+		break;
+	}
 	default:
 		ret = -EINVAL;
 		goto err;

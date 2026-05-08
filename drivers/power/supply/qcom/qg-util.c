@@ -352,9 +352,29 @@ int qg_write_monotonic_soc(struct qpnp_qg *chip, int msoc)
 	return rc;
 }
 
+/* BATT_THERM pin voltage is above 97.5% of the BATT_THERM_BIAS voltage,
+ * then the battery is determined to be missing
+ */
+#define BATT_NTC_MISSING_ADC 28178
+#define BATT_NTC_MISSING_TEMP -200
 int qg_get_battery_temp(struct qpnp_qg *chip, int *temp)
 {
 	int rc = 0;
+	int batt_temp_adc_code = 0;
+
+	rc = iio_read_channel_raw(chip->batt_therm_chan,
+				&batt_temp_adc_code);
+	if (rc < 0) {
+		pr_err("Failed reading BAT_TEMP raw adc value rc=%d\n", rc);
+		return rc;
+	}
+	pr_debug("batt_temp adc value = %d\n", batt_temp_adc_code);
+	if (batt_temp_adc_code > BATT_NTC_MISSING_ADC) {
+		pr_err("Force set battery temp to -20 degree\n");
+		chip->batt_ntc_missing = true;
+		*temp = BATT_NTC_MISSING_TEMP;
+		return 0;
+	}
 
 	if (chip->battery_missing) {
 		*temp = 250;

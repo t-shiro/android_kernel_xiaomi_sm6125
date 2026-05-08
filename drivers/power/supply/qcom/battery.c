@@ -1360,7 +1360,6 @@ static int usb_icl_vote_callback(struct votable *votable, void *data,
 		pr_err("Couldn't get aicl settled value rc=%d\n", rc);
 		return rc;
 	}
-
 	/* rerun AICL if new ICL is above settled ICL */
 	if (icl_ua > pval.intval)
 		rerun_aicl = true;

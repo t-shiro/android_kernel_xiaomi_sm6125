@@ -1656,7 +1656,7 @@ static int msm_pcm_compress_ctl_put(struct snd_kcontrol *kcontrol,
 		return -EINVAL;
 	}
 	if (!substream->runtime) {
-		pr_err("%s substream runtime not found\n", __func__);
+		pr_debug("%s substream runtime not found\n", __func__);
 		return 0;
 	}
 	mutex_lock(&pdata->lock);

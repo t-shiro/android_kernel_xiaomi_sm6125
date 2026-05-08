@@ -73,7 +73,7 @@ struct msm_gem_vma;
 
 #define TEARDOWN_DEADLOCK_RETRY_MAX 5
 
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 extern atomic_t resume_pending;
 extern wait_queue_head_t resume_wait_q;
 #endif

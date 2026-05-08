@@ -28,6 +28,7 @@
 #include <linux/regulator/driver.h>
 #include <linux/regulator/machine.h>
 #include <linux/regulator/of_regulator.h>
+#include <linux/regulator/spm-regulator.h>
 #include <soc/qcom/spm.h>
 #include <linux/arm-smccc.h>
 
@@ -1344,7 +1345,6 @@ static int __init spm_regulator_init(void)
 
 	return platform_driver_register(&spm_regulator_driver);
 }
-
 static void __exit spm_regulator_exit(void)
 {
 	platform_driver_unregister(&spm_regulator_driver);

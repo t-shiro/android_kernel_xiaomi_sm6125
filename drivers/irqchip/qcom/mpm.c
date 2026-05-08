@@ -502,10 +502,12 @@ static irqreturn_t msm_mpm_irq(int irq, void *dev_id)
 {
 	unsigned long pending;
 	uint32_t value[3];
+	uint32_t status[3];
 	int i, k, apps_irq;
 	unsigned int mpm_irq;
 	struct irq_desc *desc = NULL;
 	unsigned int reg = MPM_REG_ENABLE;
+	bool any_pending = false;
 
 	for (i = 0; i < QCOM_MPM_REG_WIDTH; i++) {
 		value[i] = msm_mpm_read(reg, i);
@@ -513,15 +515,20 @@ static irqreturn_t msm_mpm_irq(int irq, void *dev_id)
 	}
 
 	for (i = 0; i < QCOM_MPM_REG_WIDTH; i++) {
-		pending = msm_mpm_read(MPM_REG_STATUS, i);
+		status[i] = msm_mpm_read(MPM_REG_STATUS, i);
+		pending = status[i];
 		pending &= (unsigned long)value[i];
 
 		trace_mpm_wakeup_pending_irqs(i, pending);
 		for_each_set_bit(k, &pending, 32) {
+			any_pending = true;
 			mpm_irq = 32 * i + k;
 			apps_irq = msm_get_apps_irq(mpm_irq);
 			desc = apps_irq ?
 				irq_to_desc(apps_irq) : NULL;
+			pr_debug("mpm wake pending reg=%d bit=%d mpm_irq=%u apps_irq=%d name=%s\n",
+			       i, k, mpm_irq, apps_irq,
+			       desc ? desc->name : "none");
 
 			if (desc && !irqd_is_level_type(&desc->irq_data))
 				irq_set_irqchip_state(apps_irq,
@@ -531,6 +538,11 @@ static irqreturn_t msm_mpm_irq(int irq, void *dev_id)
 
 		msm_mpm_write(MPM_REG_STATUS, i, 0);
 	}
+
+	if (!any_pending)
+		pr_debug("mpm irq with no pending bits status0=0x%08x status1=0x%08x status2=0x%08x enable0=0x%08x enable1=0x%08x enable2=0x%08x\n",
+		       status[0], status[1], status[2],
+		       value[0], value[1], value[2]);
 	return IRQ_HANDLED;
 }
 
@@ -575,7 +587,7 @@ static int msm_mpm_init(struct device_node *node)
 	dev->ipc_irq = irq;
 
 	ret = request_irq(dev->ipc_irq, msm_mpm_irq,
-		IRQF_TRIGGER_RISING | IRQF_NO_SUSPEND, "mpm",
+		IRQF_TRIGGER_RISING, "mpm",
 		msm_mpm_irq);
 	if (ret) {
 		pr_err("request_irq failed errno: %d\n", ret);

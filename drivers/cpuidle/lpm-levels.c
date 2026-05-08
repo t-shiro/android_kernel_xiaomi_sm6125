@@ -1503,6 +1503,9 @@ static int lpm_cpuidle_enter(struct cpuidle_device *dev,
 	if (need_resched())
 		goto exit;
 
+	if (sleep_disabled && !cpu_isolated(dev->cpu))
+		goto exit;
+
 	success = psci_enter_sleep(cpu, idx, true);
 
 exit:

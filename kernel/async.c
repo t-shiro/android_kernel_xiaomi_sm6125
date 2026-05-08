@@ -186,6 +186,7 @@ static async_cookie_t __async_schedule(async_func_t func, void *data, struct asy
 
 	list_add_tail(&entry->domain_list, &domain->pending);
 	if (domain->registered)
+	if (domain->registered)
 		list_add_tail(&entry->global_list, &async_global_pending);
 
 	atomic_inc(&entry_count);

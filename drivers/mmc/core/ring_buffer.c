@@ -13,6 +13,7 @@
 
 #include <linux/mmc/ring_buffer.h>
 #include <linux/mmc/host.h>
+#include <linux/seq_file.h>
 
 void mmc_stop_tracing(struct mmc_host *mmc)
 {

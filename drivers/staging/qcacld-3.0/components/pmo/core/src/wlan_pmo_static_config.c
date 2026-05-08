@@ -240,27 +240,10 @@ static QDF_STATUS pmo_configure_ssdp(struct wlan_objmgr_vdev *vdev)
 static QDF_STATUS pmo_configure_wow_sta(struct wlan_objmgr_vdev *vdev)
 {
 	uint8_t arp_offset = 12;
-	uint8_t mac_mask[QDF_MAC_ADDR_SIZE];
 	QDF_STATUS ret = QDF_STATUS_SUCCESS;
 	struct pmo_vdev_priv_obj *vdev_ctx;
 
 	vdev_ctx = pmo_vdev_get_priv(vdev);
-
-	qdf_mem_set(&mac_mask, QDF_MAC_ADDR_SIZE, 0xFF);
-	/*
-	 * Set up unicast wow pattern
-	 * WoW pattern ID should be unique for each vdev
-	 * Different WoW patterns can use same pattern ID
-	 */
-	ret = pmo_tgt_send_wow_patterns_to_fw(vdev,
-			pmo_get_and_increment_wow_default_ptrn(vdev_ctx),
-			wlan_vdev_mlme_get_macaddr(vdev),
-			QDF_MAC_ADDR_SIZE, 0, mac_mask,
-			QDF_MAC_ADDR_SIZE, false);
-	if (ret != QDF_STATUS_SUCCESS) {
-		pmo_err("Failed to add WOW unicast pattern ret %d", ret);
-		return ret;
-	}
 
 	ret = pmo_configure_ssdp(vdev);
 	if (ret != QDF_STATUS_SUCCESS)

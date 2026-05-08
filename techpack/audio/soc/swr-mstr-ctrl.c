@@ -1637,9 +1637,24 @@ static int swrm_get_logical_dev_num(struct swr_master *mstr, u64 dev_id,
 			}
 		}
 	}
-	if (ret)
-		dev_err(swrm->dev, "%s: device 0x%llx is not ready\n",
-			__func__, dev_id);
+	if (ret) {
+		dev_err(swrm->dev,
+			"%s: device 0x%llx is not ready (num_dev=%u slave_status=0x%x)\n",
+			__func__, dev_id, num_dev, swrm->slave_status);
+		for (i = 1; i < (num_dev + 1); i++) {
+			u64 enum_id;
+			u32 status;
+
+			enum_id = ((u64)swr_master_read(swrm,
+					SWRM_ENUMERATOR_SLAVE_DEV_ID_2(i)) << 32);
+			enum_id |= swr_master_read(swrm,
+					SWRM_ENUMERATOR_SLAVE_DEV_ID_1(i));
+			status = swrm_get_device_status(swrm, i);
+			dev_err(swrm->dev,
+				"%s: slot %d enum_id=0x%llx status=0x%x\n",
+				__func__, i, enum_id & SWR_DEV_ID_MASK, status);
+		}
+	}
 
 	swrm_new_slave_config(swrm);
 	pm_runtime_mark_last_busy(swrm->dev);

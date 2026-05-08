@@ -29,6 +29,7 @@
 
 #include <linux/usb/composite.h>
 #include <linux/usb/functionfs.h>
+#include <linux/d42a_stage.h>
 
 #include <linux/aio.h>
 #include <linux/mmu_context.h>
@@ -3253,8 +3254,11 @@ static inline struct f_fs_opts *ffs_do_functionfs_bind(struct usb_function *f,
 	ffs_data = ffs_opts->dev->ffs_data;
 	if (!ffs_opts->no_configfs)
 		ffs_dev_unlock();
-	if (ret)
+	if (ret) {
+		d42a_diag_cache("ffs.bind desc_ready=0");
 		return ERR_PTR(ret);
+	}
+	d42a_diag_cache("ffs.bind desc_ready=1");
 
 	func->ffs = ffs_data;
 	func->conf = c;

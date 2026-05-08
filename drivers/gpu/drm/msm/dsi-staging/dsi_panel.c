@@ -38,6 +38,7 @@ bool backlight_val;
  * 3. num of interfaces
  */
 #define TOPOLOGY_SET_LEN 3
+
 #define MAX_TOPOLOGY 5
 
 #define DSI_PANEL_DEFAULT_LABEL  "Default dsi panel"
@@ -908,23 +909,25 @@ int dsi_panel_set_dimming_brightness(struct dsi_panel *panel, u8 dimming,
 }
 #endif
 
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_BACKLIGHT_KTD3136) && \
+	(defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A))
 extern int sgm_brightness_set(uint16_t brightness);
 static int dsi_panel_update_backlight_external(struct dsi_panel *panel,
 					       u32 bl_lvl)
 {
+#ifdef CONFIG_MACH_XIAOMI_C3J
 	if (bl_lvl > 0)
 		backlight_val = true;
 	else
 		backlight_val = false;
+#endif
 
 	if (!panel || (bl_lvl > 0xffff)) {
 		pr_err("invalid params\n");
 		return -EINVAL;
 	}
 
-	sgm_brightness_set(bl_lvl);
-	return 0;
+	return sgm_brightness_set(bl_lvl);
 }
 #endif
 #ifdef CONFIG_MACH_XIAOMI_F9S
@@ -1049,6 +1052,9 @@ int dsi_panel_set_backlight(struct dsi_panel *panel, u32 bl_lvl)
 #endif
 		break;
 	case DSI_BACKLIGHT_EXTERNAL:
+#if defined(CONFIG_BACKLIGHT_KTD3136) && defined(CONFIG_MACH_LENOVO_D42A)
+		rc = dsi_panel_update_backlight_external(panel, bl_lvl);
+#endif
 		break;
 	case DSI_BACKLIGHT_PWM:
 		rc = dsi_panel_update_pwm_backlight(panel, bl_lvl);
@@ -2806,7 +2812,8 @@ static int dsi_panel_parse_bl_config(struct dsi_panel *panel)
 		panel->bl_config.type = DSI_BACKLIGHT_WLED;
 	} else if (!strcmp(bl_type, "bl_ctrl_dcs")) {
 		panel->bl_config.type = DSI_BACKLIGHT_DCS;
-	} else if (!strcmp(bl_type, "bl_ctrl_external")) {
+	} else if (!strcmp(bl_type, "bl_ctrl_external") ||
+		   !strcmp(bl_type, "bl_ctrl_ext")) {
 		panel->bl_config.type = DSI_BACKLIGHT_EXTERNAL;
 	} else {
 		pr_debug("[%s] bl-pmic-control-type unknown-%s\n",

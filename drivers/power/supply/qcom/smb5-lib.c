@@ -22,6 +22,7 @@
 #include <linux/irq.h>
 #include <linux/iio/consumer.h>
 #include <linux/pmic-voter.h>
+#include <linux/power/le_charger.h>
 #include <linux/of_batterydata.h>
 #include <linux/ktime.h>
 #include <linux/gpio.h>
@@ -745,6 +746,7 @@ int smblib_set_charge_param(struct smb_charger *chg,
 int smblib_set_usb_suspend(struct smb_charger *chg, bool suspend)
 {
 	int rc = 0;
+
 	if (suspend)
 		vote(chg->icl_irq_disable_votable, USB_SUSPEND_VOTER,
 				true, 0);
@@ -1102,7 +1104,14 @@ static const struct apsd_result *smblib_update_usb_type(struct smb_charger *chg)
 #endif
 	} else if (chg->qc3p5_detected) {
 		chg->real_charger_type = POWER_SUPPLY_TYPE_USB_HVDCP_3P5;
+	} else if (le_charger_is_pogo_charging()) {
+		chg->real_charger_type = POWER_SUPPLY_TYPE_POGO;
+	} else if (chg->ext_pd_active) {
+		chg->real_charger_type = POWER_SUPPLY_TYPE_USB_PD;
 	} else {
+		if (chg->real_charger_type == POWER_SUPPLY_TYPE_POGO)
+			chg->real_charger_type = POWER_SUPPLY_TYPE_UNKNOWN;
+
 		/*
 		 * Update real charger type only if its not FLOAT
 		 * detected as as SDP
@@ -1449,16 +1458,28 @@ int smblib_set_icl_current(struct smb_charger *chg, int icl_ua)
 	/* suspend if 25mA or less is requested */
 	bool suspend = (icl_ua <= USBIN_25MA);
 
-	/* Do not configure ICL from SW for DAM cables */
-	if (smblib_get_prop_typec_mode(chg) ==
-			    POWER_SUPPLY_TYPEC_SINK_DEBUG_ACCESSORY)
-		return 0;
+	if (!chg->use_le_charger) {
+		/* Do not configure ICL from SW for DAM cables */
+		if (smblib_get_prop_typec_mode(chg) ==
+				    POWER_SUPPLY_TYPEC_SINK_DEBUG_ACCESSORY)
+			return 0;
+	}
 
 	if (suspend)
 		return smblib_set_usb_suspend(chg, true);
 
 	if (icl_ua == INT_MAX)
 		goto set_mode;
+
+	if (chg->pd_active || chg->ext_pd_active) {
+		rc = smblib_set_charge_param(chg, &chg->param.usb_icl, icl_ua);
+		if (rc < 0) {
+			smblib_err(chg, "Couldn't set PD HC ICL rc=%d\n", rc);
+			goto out;
+		}
+		icl_override = SW_OVERRIDE_HC_MODE;
+		goto set_mode;
+	}
 
 	if (!chg->dcin_uusb_over_gpio_en) {
 		/* configure current */
@@ -2656,11 +2677,11 @@ int smblib_run_aicl(struct smb_charger *chg, int type)
 	}
 
 	/* USB is suspended so skip re-running AICL */
-	if (stat & USBIN_SUSPEND_STS_BIT)
+	if (stat & USBIN_SUSPEND_STS_BIT) {
 		return rc;
+	}
 
 	smblib_dbg(chg, PR_MISC, "re-running AICL\n");
-
 	stat = (type == RERUN_AICL) ? RERUN_AICL_BIT : RESTART_AICL_BIT;
 	rc = smblib_masked_write(chg, AICL_CMD_REG, stat, stat);
 	if (rc < 0)
@@ -3918,6 +3939,9 @@ static int smblib_get_prop_typec_mode(struct smb_charger *chg)
 	int rc;
 	u8 stat;
 
+	if (chg->use_le_charger)
+		return le_charger_get_typec_mode();
+
 	rc = smblib_read(chg, TYPE_C_MISC_STATUS_REG, &stat);
 	if (rc < 0) {
 		smblib_err(chg, "Couldn't read TYPE_C_MISC_STATUS_REG rc=%d\n",
@@ -4357,7 +4381,7 @@ int smblib_set_prop_pd_current_max(struct smb_charger *chg,
 {
 	int rc, icl;
 
-	if (chg->pd_active) {
+	if (chg->pd_active || (chg->use_le_charger && chg->ext_pd_active)) {
 		icl = get_client_vote(chg->usb_icl_votable, PD_VOTER);
 		rc = vote(chg->usb_icl_votable, PD_VOTER, true, val->intval);
 		if (val->intval != icl)
@@ -4736,6 +4760,32 @@ int smblib_set_prop_pd_active(struct smb_charger *chg,
 	int rc = 0;
 	int sec_charger;
 
+	if (chg->use_le_charger) {
+		chg->ext_pd_active = val->intval;
+		chg->pd_active = chg->ext_pd_active ?
+				POWER_SUPPLY_PD_ACTIVE :
+				POWER_SUPPLY_PD_INACTIVE;
+		smblib_apsd_enable(chg, !chg->ext_pd_active);
+		apsd = smblib_update_usb_type(chg);
+		update_sw_icl_max(chg, apsd->pst);
+		if (chg->ext_pd_active) {
+			vote(chg->limited_irq_disable_votable, CHARGER_TYPE_VOTER,
+					false, 0);
+			vote(chg->hdc_irq_disable_votable, CHARGER_TYPE_VOTER,
+					false, 0);
+			vote(chg->usb_icl_votable, PD_VOTER, true, USBIN_100MA);
+			vote(chg->usb_icl_votable, USB_PSY_VOTER, false, 0);
+			vote(chg->usb_icl_votable, SW_ICL_MAX_VOTER, false, 0);
+		} else {
+			vote(chg->usb_icl_votable, PD_VOTER, false, 0);
+			vote(chg->limited_irq_disable_votable, CHARGER_TYPE_VOTER,
+					true, 0);
+			vote(chg->hdc_irq_disable_votable, CHARGER_TYPE_VOTER,
+					true, 0);
+		}
+		return rc;
+	}
+
 	chg->pd_active = val->intval;
 
 	smblib_apsd_enable(chg, !chg->pd_active);
@@ -5032,6 +5082,33 @@ int smblib_get_charge_current(struct smb_charger *chg,
 	/* QC 2.0/3.0 adapter */
 	if (apsd_result->bit & (QC_3P0_BIT | QC_2P0_BIT)) {
 		*total_current_ua = HVDCP_CURRENT_UA;
+		return 0;
+	}
+
+	if (chg->real_charger_type == POWER_SUPPLY_TYPE_POGO) {
+		*total_current_ua = max(POGO_CURRENT_UA, val.intval);
+		return 0;
+	}
+
+	if (chg->ext_pd_active) {
+		int pd_current_ua = 0;
+
+		switch (chg->ext_pd_active) {
+		case PD_ACTIVE_5V:
+			pd_current_ua = PD_5V_CURRENT_UA;
+			break;
+		case PD_ACTIVE_7V:
+			pd_current_ua = PD_7V_CURRENT_UA;
+			break;
+		case PD_ACTIVE_9V:
+			pd_current_ua = PD_9V_CURRENT_UA;
+			break;
+		default:
+			pd_current_ua = PD_9V_CURRENT_UA;
+			break;
+		}
+
+		*total_current_ua = max(pd_current_ua, val.intval);
 		return 0;
 	}
 #endif
@@ -5887,6 +5964,28 @@ static void update_sw_icl_max(struct smb_charger *chg, int pst)
 	if (chg->pd_active)
 		return;
 
+	if (chg->ext_pd_active) {
+		int pd_current_ua = 0;
+
+		switch (chg->ext_pd_active) {
+		case PD_ACTIVE_5V:
+			pd_current_ua = PD_5V_CURRENT_UA;
+			break;
+		case PD_ACTIVE_7V:
+			pd_current_ua = PD_7V_CURRENT_UA;
+			break;
+		case PD_ACTIVE_9V:
+			pd_current_ua = PD_9V_CURRENT_UA;
+			break;
+		default:
+			pd_current_ua = PD_9V_CURRENT_UA;
+			break;
+		}
+
+		vote(chg->usb_icl_votable, SW_ICL_MAX_VOTER, true, pd_current_ua);
+		return;
+	}
+
 	if (chg->typec_mode == POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER) {
 		vote(chg->usb_icl_votable, SW_ICL_MAX_VOTER, true, 500000);
 		return;
@@ -5943,6 +6042,11 @@ static void update_sw_icl_max(struct smb_charger *chg, int pst)
 		vote(chg->usb_icl_votable, SW_ICL_MAX_VOTER, true, rp_ua);
 		break;
 	case POWER_SUPPLY_TYPE_USB_FLOAT:
+		if (le_charger_is_pogo_charging()) {
+			vote(chg->usb_icl_votable, SW_ICL_MAX_VOTER, true,
+					POGO_CURRENT_UA);
+			break;
+		}
 		/*
 		 * If DC_IN or uUSB is detected then vote
 		 * for DCP current.
@@ -5984,6 +6088,9 @@ static void smblib_handle_apsd_done(struct smb_charger *chg, bool rising)
 	case SDP_CHARGER_BIT:
 	case CDP_CHARGER_BIT:
 	case FLOAT_CHARGER_BIT:
+		if (chg->use_le_charger)
+			le_charger_notify_device_mode(true);
+
 		if (chg->use_extcon) {
 			if (!chg->dcin_uusb_over_gpio_en) {
 				smblib_notify_device_mode(chg, true);
@@ -6024,7 +6131,8 @@ irqreturn_t usb_source_change_irq_handler(int irq, void *data)
 
 	if ((chg->connector_type == POWER_SUPPLY_CONNECTOR_MICRO_USB)
 		&& (stat & APSD_DTC_STATUS_DONE_BIT)
-		&& !chg->uusb_apsd_rerun_done) {
+		&& !chg->uusb_apsd_rerun_done
+		&& !chg->use_le_charger) {
 		/*
 		 * Force re-run APSD to handle slow insertion related
 		 * charger-mis-detection.

@@ -400,8 +400,11 @@ static int wlan_msg_process(struct ipa_msg_meta *meta, void *buff)
 	uint8_t mac[IPA_MAC_ADDR_SIZE];
 	uint8_t mac2[IPA_MAC_ADDR_SIZE];
 
-	if (!buff)
+	if (!buff) {
+		IPAERR_RL("wlan_msg_process invalid null payload msg_type=%u msg_len=%u\n",
+			  meta ? meta->msg_type : 0, meta ? meta->msg_len : 0);
 		return -EINVAL;
+	}
 	if (meta->msg_type == WLAN_CLIENT_CONNECT_EX) {
 		/* debug print */
 		event_ex_cur_con = buff;
@@ -422,6 +425,8 @@ static int wlan_msg_process(struct ipa_msg_meta *meta, void *buff)
 		mutex_lock(&ipa3_ctx->msg_wlan_client_lock);
 		msg_dup = kzalloc(sizeof(*msg_dup), GFP_KERNEL);
 		if (msg_dup == NULL) {
+			IPAERR_RL("wlan_msg_process alloc fail msg_dup msg_type=%u msg_len=%u\n",
+				  meta->msg_type, meta->msg_len);
 			mutex_unlock(&ipa3_ctx->msg_wlan_client_lock);
 			return -ENOMEM;
 		}
@@ -429,6 +434,8 @@ static int wlan_msg_process(struct ipa_msg_meta *meta, void *buff)
 		if (meta->msg_len > 0 && buff) {
 			data_dup = kmalloc(meta->msg_len, GFP_KERNEL);
 			if (data_dup == NULL) {
+				IPAERR_RL("wlan_msg_process alloc fail payload msg_type=%u msg_len=%u\n",
+					  meta->msg_type, meta->msg_len);
 				kfree(msg_dup);
 				mutex_unlock(&ipa3_ctx->msg_wlan_client_lock);
 				return -ENOMEM;
@@ -437,7 +444,8 @@ static int wlan_msg_process(struct ipa_msg_meta *meta, void *buff)
 			msg_dup->buff = data_dup;
 			msg_dup->callback = ipa3_send_msg_free;
 		} else {
-			IPAERR("msg_len %d\n", meta->msg_len);
+			IPAERR_RL("wlan_msg_process invalid payload msg_type=%u msg_len=%u\n",
+				  meta->msg_type, meta->msg_len);
 			kfree(msg_dup);
 			mutex_unlock(&ipa3_ctx->msg_wlan_client_lock);
 			return -ENOMEM;
@@ -541,7 +549,8 @@ int ipa3_send_msg(struct ipa_msg_meta *meta, void *buff,
 	list_add_tail(&msg->link, &ipa3_ctx->msg_list);
 	/* support for softap client event cache */
 	if (wlan_msg_process(meta, buff))
-		IPAERR_RL("wlan_msg_process failed\n");
+		IPAERR_RL("wlan_msg_process failed msg_type=%u msg_len=%u\n",
+			  meta->msg_type, meta->msg_len);
 
 	/* unlock only after process */
 	mutex_unlock(&ipa3_ctx->msg_lock);

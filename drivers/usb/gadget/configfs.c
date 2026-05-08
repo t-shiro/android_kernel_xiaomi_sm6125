@@ -3,6 +3,7 @@
 #include <linux/slab.h>
 #include <linux/device.h>
 #include <linux/nls.h>
+#include <linux/d42a_stage.h>
 #include <linux/usb/composite.h>
 #include <linux/usb/gadget_configfs.h>
 #include "configfs.h"
@@ -328,6 +329,7 @@ static ssize_t gadget_dev_desc_UDC_store(struct config_item *item,
 	mutex_lock(&gi->lock);
 
 	if (!strlen(name) || strcmp(name, "none") == 0) {
+		d42a_diag_cache("cfg.udc unbind_req");
 		ret = unregister_gadget(gi);
 		if (ret)
 			goto err;
@@ -338,11 +340,14 @@ static ssize_t gadget_dev_desc_UDC_store(struct config_item *item,
 			goto err;
 		}
 		gi->composite.gadget_driver.udc_name = name;
+		d42a_diag_cache("cfg.udc probe name=%s", name);
 		ret = usb_gadget_probe_driver(&gi->composite.gadget_driver);
 		if (ret) {
+			d42a_diag_cache("cfg.udc probe_ret=%d", ret);
 			gi->composite.gadget_driver.udc_name = NULL;
 			goto err;
 		}
+		d42a_diag_cache("cfg.udc probe_ret=0");
 		schedule_work(&gi->work);
 	}
 	mutex_unlock(&gi->lock);
@@ -1837,7 +1842,7 @@ static struct config_group *gadgets_make(
 	gi->composite.unbind = configfs_do_nothing;
 	gi->composite.suspend = NULL;
 	gi->composite.resume = NULL;
-	gi->composite.max_speed = USB_SPEED_SUPER_PLUS;
+	gi->composite.max_speed = USB_SPEED_SUPER;
 
 	spin_lock_init(&gi->spinlock);
 	mutex_init(&gi->lock);

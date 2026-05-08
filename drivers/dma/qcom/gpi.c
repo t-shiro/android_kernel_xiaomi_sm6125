@@ -74,6 +74,7 @@
 			       "ch:%u %s: " fmt, ch, \
 			       __func__, ##__VA_ARGS__); \
 	} while (0)
+
 #define GPII_CRITIC(gpii, ch, fmt, ...) do { \
 	if (gpii->klog_lvl >= LOG_LVL_CRITICAL) \
 		pr_err("%s:%u:%s: " fmt, gpii->label, ch, \

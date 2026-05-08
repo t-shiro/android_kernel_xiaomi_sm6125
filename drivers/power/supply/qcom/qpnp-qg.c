@@ -1690,6 +1690,12 @@ static int qg_get_battery_capacity(struct qpnp_qg *chip, int *soc)
 		return 0;
 	}
 
+	if ((true == chip->batt_ntc_missing) && (1 == is_usb_present(chip))) {
+		/* when usb present and battery ntc missing, modify the soc value = 0 */
+		*soc = EMPTY_SOC;
+		return 0;
+	}
+
 	if (chip->battery_missing || !chip->profile_loaded) {
 		*soc = BATT_MISSING_SOC;
 		return 0;
@@ -4554,6 +4560,8 @@ static int qpnp_qg_probe(struct platform_device *pdev)
 	chip->esr_actual = -EINVAL;
 	chip->esr_nominal = -EINVAL;
 	chip->batt_age_level = -EINVAL;
+	/* ntc missing related variable */
+	chip->batt_ntc_missing = false;
 
 	rc = qg_alg_init(chip);
 	if (rc < 0) {

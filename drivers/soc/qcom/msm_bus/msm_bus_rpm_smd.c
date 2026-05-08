@@ -16,6 +16,8 @@
 #include "msm_bus_core.h"
 #include <linux/msm-bus.h>
 #include <linux/msm-bus-board.h>
+#include <linux/sched.h>
+#include <linux/suspend.h>
 #include <soc/qcom/rpm-smd.h>
 
 /* Stubs for backward compatibility */
@@ -148,6 +150,12 @@ static int msm_bus_rpm_commit_arb(struct msm_bus_fabric_registration
 		if (!cd->mas_arb[i].dirty)
 			continue;
 
+		if (pm_suspend_target_state != PM_SUSPEND_ON)
+			pr_debug("suspend bus fabric=%s ctx=%d type=master hwid=%d bw=%llu valid=%d caller=%s pid=%d\n",
+			       fab_pdata->name, ctx, cd->mas_arb[i].hw_id,
+			       cd->mas_arb[i].bw, valid, current->comm,
+			       current->pid);
+
 		MSM_BUS_DBG("MAS HWID: %d, BW: %llu DIRTY: %d\n",
 			cd->mas_arb[i].hw_id,
 			cd->mas_arb[i].bw,
@@ -168,6 +176,12 @@ static int msm_bus_rpm_commit_arb(struct msm_bus_fabric_registration
 	for (i = 0; i < fab_pdata->nslaves; i++) {
 		if (!cd->slv_arb[i].dirty)
 			continue;
+
+		if (pm_suspend_target_state != PM_SUSPEND_ON)
+			pr_debug("suspend bus fabric=%s ctx=%d type=slave hwid=%d bw=%llu valid=%d caller=%s pid=%d\n",
+			       fab_pdata->name, ctx, cd->slv_arb[i].hw_id,
+			       cd->slv_arb[i].bw, valid, current->comm,
+			       current->pid);
 
 		MSM_BUS_DBG("SLV HWID: %d, BW: %llu DIRTY: %d\n",
 			cd->slv_arb[i].hw_id,

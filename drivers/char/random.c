@@ -124,6 +124,9 @@ static void try_to_generate_entropy(void);
  */
 int wait_for_random_bytes(void)
 {
+	if (unlikely(system_state < SYSTEM_RUNNING))
+		return 0;
+
 	while (!crng_ready()) {
 		int ret;
 

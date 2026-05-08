@@ -12,6 +12,7 @@
  *
  */
 
+#include <linux/d42a_stage.h>
 #include <linux/time.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
@@ -1075,6 +1076,9 @@ static int __ufs_qcom_set_bus_vote(struct ufs_qcom_host *host, int vote)
 {
 	int err = 0;
 
+	if (!host->bus_vote.client_handle)
+		return 0;
+
 	if (vote != host->bus_vote.curr_vote) {
 		err = msm_bus_scale_client_update_request(
 				host->bus_vote.client_handle, vote);
@@ -1254,10 +1258,7 @@ static void ufs_qcom_dev_ref_clk_ctrl(struct ufs_qcom_host *host, bool enable)
 
 		writel_relaxed(temp, host->dev_ref_clk_ctrl_mmio);
 
-		/*
-		 * Make sure the write to ref_clk reaches the destination and
-		 * not stored in a Write Buffer (WB).
-		 */
+		/* ensure that ref_clk is enabled/disabled before we return */
 		readl(host->dev_ref_clk_ctrl_mmio);
 
 		/*
@@ -1457,11 +1458,11 @@ static void ufs_qcom_advertise_quirks(struct ufs_hba *hba)
 	if (host->disable_lpm)
 		hba->quirks |= UFSHCD_QUIRK_BROKEN_AUTO_HIBERN8;
 	/*
-	 * Inline crypto is currently broken with ufs-qcom at least because the
-	 * device tree doesn't include the crypto registers.  There are likely
-	 * to be other issues that will need to be addressed too.
+	 * Keep inline crypto disabled for bring-up. This tree enables UFS
+	 * crypto support in defconfig, but the D-42A device tree still doesn't
+	 * provide the required crypto register description.
 	 */
-	//hba->quirks |= UFSHCD_QUIRK_BROKEN_CRYPTO;
+	hba->quirks |= UFSHCD_QUIRK_BROKEN_CRYPTO;
 }
 
 static void ufs_qcom_set_caps(struct ufs_hba *hba)
@@ -2099,6 +2100,7 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 		dev_err(dev, "%s: PHY get failed %d\n", __func__, err);
 		goto out_variant_clear;
 	}
+	d42a_stage_write(D42A_STAGE_UFS_QCOM_PHY_READY);
 
 	err = ufs_qcom_pm_qos_init(host);
 	if (err)
@@ -2111,14 +2113,18 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 	 * Set the vendor specific ops needed for ICE.
 	 * Default implementation if the ops are not set.
 	 */
-	ufshcd_crypto_qti_set_vops(hba);
+	if (!(hba->quirks & UFSHCD_QUIRK_BROKEN_CRYPTO))
+		ufshcd_crypto_qti_set_vops(hba);
 
+	d42a_stage_write(D42A_STAGE_UFS_PRE_BUS_REGISTER);
 	err = ufs_qcom_bus_register(host);
 	if (err)
 		goto out_variant_clear;
+	d42a_stage_write(D42A_STAGE_UFS_BUS_READY);
 
 	ufs_qcom_get_controller_revision(hba, &host->hw_ver.major,
 		&host->hw_ver.minor, &host->hw_ver.step);
+	d42a_stage_write(D42A_STAGE_UFS_CTRL_REV_READY);
 
 	/*
 	 * for newer controllers, device reference clock control bit has
@@ -2175,6 +2181,7 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 	err = ufs_qcom_init_lane_clks(host);
 	if (err)
 		goto out_set_load_vccq_parent;
+	d42a_stage_write(D42A_STAGE_UFS_LANE_CLKS_READY);
 
 	ufs_qcom_parse_lpm(host);
 	if (host->disable_lpm)
@@ -2195,6 +2202,7 @@ static int ufs_qcom_init(struct ufs_hba *hba)
 	}
 
 	ufs_qcom_save_host_ptr(hba);
+	d42a_stage_write(D42A_STAGE_UFS_QCOM_INIT_DONE);
 
 	goto out;
 
@@ -2714,6 +2722,8 @@ static int ufs_qcom_probe(struct platform_device *pdev)
 	int err;
 	struct device *dev = &pdev->dev;
 	struct device_node *np = dev->of_node;
+
+	d42a_stage_write(D42A_STAGE_UFS_PROBE);
 
 	/*
 	 * On qcom platforms, bootdevice is the primary storage

@@ -491,6 +491,14 @@ static bool irq_may_run(struct irq_desc *desc)
 			if (desc->action && desc->action->name)
 				name = desc->action->name;
 
+			pr_err("suspend abnormal irq=%u name=%s no_suspend_depth=%u wake_set=%d wake_armed=%d pending=%d disabled=%d inprogress=%d\n",
+			       irq, name, desc->no_suspend_depth,
+			       irqd_is_wakeup_set(&desc->irq_data),
+			       irqd_is_wakeup_armed(&desc->irq_data),
+			       !!(desc->istate & IRQS_PENDING),
+			       irqd_irq_disabled(&desc->irq_data),
+			       irqd_irq_inprogress(&desc->irq_data));
+
 			log_abnormal_wakeup_reason("misconfigured IRQ %u %s",
 						   irq, name);
 		}

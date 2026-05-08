@@ -132,6 +132,9 @@ struct vadc_prescale_ratio {
  * SCALE_HW_CALIB_BATT_THERM_400K: Returns battery thermistor voltage in
  *	decidegC using 400k pullup. The hardware applies offset/slope to adc
  *	code.
+ * SCALE_HW_CALIB_BATT_THERM_30K_PU_10K_NTC: Returns battery thermistor
+ *	voltage in decidegC using the 30k pullup path with a 10k NTC table.
+ *	The hardware applies offset/slope to adc code.
  */
 enum vadc_scale_fn_type {
 	SCALE_DEFAULT = 0,
@@ -150,6 +153,7 @@ enum vadc_scale_fn_type {
 	SCALE_HW_CALIB_BATT_THERM_30K,
 	SCALE_HW_CALIB_BATT_THERM_400K,
 	SCALE_HW_CALIB_PM5_SMB1398_TEMP,
+	SCALE_HW_CALIB_BATT_THERM_30K_PU_10K_NTC,
 	SCALE_HW_CALIB_MAX,
 };
 

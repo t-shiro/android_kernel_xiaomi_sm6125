@@ -16,6 +16,7 @@
 #include <linux/slab.h>
 #include <linux/platform_device.h>
 #include <linux/input.h>
+#include <linux/of.h>
 #include <linux/types.h>
 
 #include <linux/module.h>
@@ -27,7 +28,11 @@
 
 #define SGM_NAME "ktd3136"
 
-int g_backlight_ic = 0; /* 1 -->ktd3137, 2 -->lm3697 */
+#define BACKLIGHT_IC_KTD3137	1
+#define BACKLIGHT_IC_LM3697	2
+#define BACKLIGHT_IC_SGM_STOCK	3
+
+int g_backlight_ic = 0; /* 1 --> ktd3137, 2 --> lm3697, 3 --> stock sgm */
 
 struct ktd3137_chip *bkl_chip;
 int i2c_flag = 0;
@@ -39,6 +44,7 @@ int i2c_sgm_write(struct i2c_client *client, uint8_t command, uint8_t data);
 #define HBM_MODE_LEVEL3 3
 
 #define MAX_BRIGHTNESS 2047
+#define SGM_STOCK_MAX_BRIGHTNESS 4095
 
 static int ktd3137_read_reg(struct i2c_client *client, int reg, u8 *val)
 {
@@ -120,16 +126,26 @@ static int sgm_init_registers(void)
 	int ret = 0;
 	u8 rbuf = 2;
 
+	if (g_backlight_ic == BACKLIGHT_IC_SGM_STOCK) {
+		pr_info("backlight ic is stock sgm!\n");
+		ret = i2c_sgm_write(bkl_chip->client, 0x10, 0xff);
+		ret = i2c_sgm_write(bkl_chip->client, 0x11, 0x05);
+		ret = i2c_sgm_write(bkl_chip->client, 0x1A, 0xC0);
+		ret = i2c_sgm_write(bkl_chip->client, 0x19, 0xCC);
+		ret = i2c_sgm_write(bkl_chip->client, 0x1B, 0x00);
+		return ret;
+	}
+
 	ret = ktd3137_read_reg(bkl_chip->client,0x00, &rbuf);
 	pr_info("%s: 0x00 reg = 0x%x, ret = %d\n",__func__, rbuf, ret);
 	if (0x18 == rbuf) {
 		pr_info("backlight ic is ktd3137 !\n");
-		g_backlight_ic = 1;
+		g_backlight_ic = BACKLIGHT_IC_KTD3137;
 		ret = i2c_sgm_write(bkl_chip->client, 0x06, 0x1B);
 		ret = i2c_sgm_write(bkl_chip->client, 0x02, 0xc9);
 	} else {
 		pr_info("backlight ic is lm3697 !\n");
-		g_backlight_ic = 2;
+		g_backlight_ic = BACKLIGHT_IC_LM3697;
 		ret = i2c_sgm_write(bkl_chip->client, 0x10, 0x03);
 		ret = i2c_sgm_write(bkl_chip->client, 0x13, 0x01);
 		ret = i2c_sgm_write(bkl_chip->client, 0x16, 0x00);
@@ -144,6 +160,21 @@ static int sgm_init_registers(void)
 	}
 
 	return ret;
+}
+
+static int sgm_stock_brightness_set(uint16_t brightness)
+{
+	int err;
+
+	if (brightness > SGM_STOCK_MAX_BRIGHTNESS)
+		brightness = SGM_STOCK_MAX_BRIGHTNESS;
+
+	err = i2c_sgm_write(bkl_chip->client, 0x19, brightness >> 4);
+	if (err < 0)
+		return err;
+
+	return i2c_sgm_write(bkl_chip->client, 0x1A,
+			     (brightness & 0x0f) << 4);
 }
 
 int lm3697_brightness_set(uint16_t brightness)
@@ -204,7 +235,9 @@ void ktd3137_brightness_set_workfunc(struct ktd3137_chip *chip, int brightness)
 int sgm_brightness_set(uint16_t brightness)
 {
 	pr_info("[brightness]%s brightness = %d\n", __func__, brightness);
-	if (g_backlight_ic == 1)
+	if (g_backlight_ic == BACKLIGHT_IC_SGM_STOCK)
+		return sgm_stock_brightness_set(brightness);
+	if (g_backlight_ic == BACKLIGHT_IC_KTD3137)
 		ktd3137_brightness_set_workfunc(bkl_chip, brightness);
 	else
 		lm3697_brightness_set(brightness);	
@@ -354,6 +387,12 @@ static int sgm_probe(struct i2c_client *client,
 	chip->pdata = pdata;
 	chip->dev = &client->dev;
 
+	if (client->dev.of_node &&
+	    of_device_is_compatible(client->dev.of_node, "sgm-led"))
+		g_backlight_ic = BACKLIGHT_IC_SGM_STOCK;
+	else
+		g_backlight_ic = 0;
+
 	bkl_chip = chip;
 	i2c_set_clientdata(client, chip);
 	err = sysfs_create_group(&client->dev.kobj, &sgm_attribute_group);
@@ -370,13 +409,16 @@ static int sgm_probe(struct i2c_client *client,
 
 static const struct i2c_device_id sgm_id[] = {
 	{SGM_NAME, 0},
+	{"sgm-led", 0},
 	{ }
 };
 static const struct of_device_id lm3697_bl_of_match[] = {
 	{ .compatible = "ktd,ktd3136", },
+	{ .compatible = "sgm-led", },
 	{ }
 };
 MODULE_DEVICE_TABLE(i2c, sgm_id);
+MODULE_DEVICE_TABLE(of, lm3697_bl_of_match);
 
 static struct i2c_driver sgm_i2c_driver = {
 	.probe = sgm_probe,

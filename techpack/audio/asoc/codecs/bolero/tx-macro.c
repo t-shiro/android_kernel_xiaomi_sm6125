@@ -193,6 +193,20 @@ static bool tx_macro_get_data(struct snd_soc_codec *codec,
 	return true;
 }
 
+static struct platform_device *tx_macro_get_swr_pdev(
+				struct snd_soc_codec *codec,
+				struct tx_macro_priv *tx_priv,
+				const char *func_name)
+{
+	if (!tx_priv->swr_ctrl_data || !tx_priv->swr_ctrl_data[0].tx_swr_pdev) {
+		dev_err(codec->dev, "%s: tx soundwire controller not ready\n",
+			func_name);
+		return NULL;
+	}
+
+	return tx_priv->swr_ctrl_data[0].tx_swr_pdev;
+}
+
 static int tx_macro_mclk_enable(struct tx_macro_priv *tx_priv,
 				bool mclk_enable)
 {
@@ -345,25 +359,27 @@ static int tx_macro_event_handler(struct snd_soc_codec *codec, u16 event,
 {
 	struct device *tx_dev = NULL;
 	struct tx_macro_priv *tx_priv = NULL;
+	struct platform_device *tx_swr_pdev = NULL;
 
 	if (!tx_macro_get_data(codec, &tx_dev, &tx_priv, __func__))
 		return -EINVAL;
 
+	if (event == BOLERO_MACRO_EVT_SSR_DOWN ||
+	    event == BOLERO_MACRO_EVT_SSR_UP) {
+		tx_swr_pdev = tx_macro_get_swr_pdev(codec, tx_priv, __func__);
+		if (!tx_swr_pdev)
+			return -EINVAL;
+	}
+
 	switch (event) {
 	case BOLERO_MACRO_EVT_SSR_DOWN:
-		swrm_wcd_notify(
-			tx_priv->swr_ctrl_data[0].tx_swr_pdev,
-			SWR_DEVICE_DOWN, NULL);
-		swrm_wcd_notify(
-			tx_priv->swr_ctrl_data[0].tx_swr_pdev,
-			SWR_DEVICE_SSR_DOWN, NULL);
+		swrm_wcd_notify(tx_swr_pdev, SWR_DEVICE_DOWN, NULL);
+		swrm_wcd_notify(tx_swr_pdev, SWR_DEVICE_SSR_DOWN, NULL);
 		break;
 	case BOLERO_MACRO_EVT_SSR_UP:
 		/* reset swr after ssr/pdr */
 		tx_priv->reset_swr = true;
-		swrm_wcd_notify(
-			tx_priv->swr_ctrl_data[0].tx_swr_pdev,
-			SWR_DEVICE_SSR_UP, NULL);
+		swrm_wcd_notify(tx_swr_pdev, SWR_DEVICE_SSR_UP, NULL);
 		break;
 	case BOLERO_MACRO_EVT_CLK_RESET:
 		tx_macro_mclk_reset(tx_dev);
@@ -386,15 +402,18 @@ static int tx_macro_reg_wake_irq(struct snd_soc_codec *codec,
 {
 	struct device *tx_dev = NULL;
 	struct tx_macro_priv *tx_priv = NULL;
+	struct platform_device *tx_swr_pdev = NULL;
 	u32 ipc_wakeup = data;
 	int ret = 0;
 
 	if (!tx_macro_get_data(codec, &tx_dev, &tx_priv, __func__))
 		return -EINVAL;
 
-	ret = swrm_wcd_notify(
-		tx_priv->swr_ctrl_data[0].tx_swr_pdev,
-		SWR_REGISTER_WAKE_IRQ, &ipc_wakeup);
+	tx_swr_pdev = tx_macro_get_swr_pdev(codec, tx_priv, __func__);
+	if (!tx_swr_pdev)
+		return -EINVAL;
+
+	ret = swrm_wcd_notify(tx_swr_pdev, SWR_REGISTER_WAKE_IRQ, &ipc_wakeup);
 
 	return ret;
 }

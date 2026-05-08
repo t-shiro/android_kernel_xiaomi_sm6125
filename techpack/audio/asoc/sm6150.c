@@ -47,6 +47,10 @@
 #include "codecs/bolero/wsa-macro.h"
 #include "codecs/wcd937x/wcd937x.h"
 
+/* Fosmos fs18xx smart amplifier - speaker on/off */
+extern void fsm_speaker_onn(void);
+extern void fsm_speaker_off(void);
+
 #define DRV_NAME "sm6150-asoc-snd"
 
 #define __CHIPSET__ "SM6150 "
@@ -216,6 +220,7 @@ struct msm_asoc_mach_data {
 	int hph_en1_gpio;
 	int hph_en0_gpio;
 	struct device_node *mi2s_gpio_p[MI2S_MAX]; /* used by pinctrl API */
+	struct device_node *spkr_sd_gpio_p[2]; /* used by pinctrl API */
 	struct device_node *dmic01_gpio_p; /* used by pinctrl API */
 	struct device_node *dmic23_gpio_p; /* used by pinctrl API */
 	struct device_node *us_euro_gpio_p; /* used by pinctrl API */
@@ -228,6 +233,82 @@ struct msm_asoc_mach_data {
 	bool is_afe_config_done;
 	struct device_node *fsa_handle;
 };
+
+static void msm_sm6150_init_spkr_sd_gpio_p(struct device *dev,
+		struct msm_asoc_mach_data *pdata)
+{
+	static const char * const names[] = {
+		"msm_cdc_pinctrll",
+		"msm_cdc_pinctrlr",
+	};
+	struct device_node *np;
+	int i;
+
+	if (!dev || !dev->of_node || !pdata)
+		return;
+
+	for (i = 0; i < ARRAY_SIZE(pdata->spkr_sd_gpio_p); i++) {
+		pdata->spkr_sd_gpio_p[i] = of_parse_phandle(dev->of_node,
+				"qcom,wsa-spk-sd-gpios", i);
+		if (pdata->spkr_sd_gpio_p[i])
+			goto log_node;
+
+		for_each_node_by_name(np, names[i]) {
+			if (np->parent && !strcmp(np->parent->name,
+					"tasha_codec")) {
+				pdata->spkr_sd_gpio_p[i] = np;
+				break;
+			}
+		}
+log_node:
+		dev_dbg(dev, "spkr_sd[%d]: node=%s parent=%s\n", i,
+			pdata->spkr_sd_gpio_p[i] ?
+			pdata->spkr_sd_gpio_p[i]->name : "(null)",
+			pdata->spkr_sd_gpio_p[i] &&
+			pdata->spkr_sd_gpio_p[i]->parent ?
+			pdata->spkr_sd_gpio_p[i]->parent->name : "(null)");
+	}
+}
+
+static bool msm_sm6150_skip_spkr_sd_for_d42a(void)
+{
+	return of_machine_is_compatible("lenovo,p500-dvt1") ||
+		of_machine_is_compatible("lenovo,p500-dvt2") ||
+		of_machine_is_compatible("lenovo,p500-pvt1");
+}
+
+static void msm_sm6150_set_spkr_sd_gpio_state(struct msm_asoc_mach_data *pdata,
+		bool active)
+{
+	int i;
+	int ret;
+	int value;
+
+	if (!pdata)
+		return;
+
+	if (msm_sm6150_skip_spkr_sd_for_d42a()) {
+		pr_debug("spkr_sd: skip state=%s for p500 machine\n",
+			 active ? "active" : "sleep");
+		return;
+	}
+
+	for (i = 0; i < ARRAY_SIZE(pdata->spkr_sd_gpio_p); i++) {
+		if (!pdata->spkr_sd_gpio_p[i])
+			continue;
+		if (active)
+			ret = msm_cdc_pinctrl_select_active_state(
+					pdata->spkr_sd_gpio_p[i]);
+		else
+			ret = msm_cdc_pinctrl_select_sleep_state(
+					pdata->spkr_sd_gpio_p[i]);
+		value = msm_cdc_get_gpio_state(pdata->spkr_sd_gpio_p[i]);
+		pr_debug("spkr_sd[%d]: state=%s ret=%d value=%d node=%s\n",
+			 i, active ? "active" : "sleep", ret, value,
+			 pdata->spkr_sd_gpio_p[i]->name);
+	}
+}
+
 
 struct msm_asoc_wcd93xx_codec {
 	void* (*get_afe_config_fn)(struct snd_soc_codec *codec,
@@ -688,12 +769,14 @@ static struct wcd_mbhc_config wcd_mbhc_cfg = {
 	.enable_anc_mic_detect = false,
 };
 
+#if !defined(CONFIG_MACH_LENOVO_D42A)
 static struct snd_soc_dapm_route wcd_audio_paths[] = {
 	{"MIC BIAS1", NULL, "MCLK TX"},
 	{"MIC BIAS2", NULL, "MCLK TX"},
 	{"MIC BIAS3", NULL, "MCLK TX"},
 	{"MIC BIAS4", NULL, "MCLK TX"},
 };
+#endif
 
 static struct afe_clk_set mi2s_clk[MI2S_MAX] = {
 	{
@@ -3889,6 +3972,9 @@ static const struct snd_kcontrol_new msm_common_snd_controls[] = {
 static int msm_snd_enable_codec_ext_clk(struct snd_soc_codec *codec,
 					int enable, bool dapm)
 {
+#if defined(CONFIG_MACH_LENOVO_D42A)
+	return 0;
+#else
 	int ret = 0;
 
 	if (!strcmp(dev_name(codec->dev), "tavil_codec")) {
@@ -3901,11 +3987,15 @@ static int msm_snd_enable_codec_ext_clk(struct snd_soc_codec *codec,
 		ret = -EINVAL;
 	}
 	return ret;
+#endif
 }
 
 static int msm_snd_enable_codec_ext_tx_clk(struct snd_soc_codec *codec,
 					   int enable, bool dapm)
 {
+#if defined(CONFIG_MACH_LENOVO_D42A)
+	return 0;
+#else
 	int ret = 0;
 
 	if (!strcmp(dev_name(codec->dev), "tavil_codec")) {
@@ -3919,6 +4009,7 @@ static int msm_snd_enable_codec_ext_tx_clk(struct snd_soc_codec *codec,
 	}
 
 	return ret;
+#endif
 }
 
 static int msm_mclk_tx_event(struct snd_soc_dapm_widget *w,
@@ -4770,6 +4861,9 @@ static void msm_afe_clear_config(void)
 
 static int msm_audrx_tavil_init(struct snd_soc_pcm_runtime *rtd)
 {
+#if defined(CONFIG_MACH_LENOVO_D42A)
+	return 0;
+#else
 	int ret = 0;
 	void *config_data;
 	struct snd_soc_codec *codec = rtd->codec;
@@ -4909,10 +5003,14 @@ static int msm_audrx_tavil_init(struct snd_soc_pcm_runtime *rtd)
 	return 0;
 err:
 	return ret;
+#endif
 }
 
 static int msm_audrx_tasha_init(struct snd_soc_pcm_runtime *rtd)
 {
+#if defined(CONFIG_MACH_LENOVO_D42A)
+	return 0;
+#else
 	int ret = 0;
 	void *config_data;
 	struct snd_soc_codec *codec = rtd->codec;
@@ -5079,6 +5177,7 @@ static int msm_audrx_tasha_init(struct snd_soc_pcm_runtime *rtd)
 	return 0;
 err:
 	return ret;
+#endif
 }
 
 static int msm_int_audrx_init(struct snd_soc_pcm_runtime *rtd)
@@ -5088,7 +5187,7 @@ static int msm_int_audrx_init(struct snd_soc_pcm_runtime *rtd)
 	struct snd_soc_dapm_context *dapm = snd_soc_codec_get_dapm(codec);
 	struct snd_card *card;
 	struct snd_info_entry *entry;
-#if !defined (CONFIG_MACH_XIAOMI_F9S) && !defined (CONFIG_MACH_XIAOMI_C3J)
+#if !defined(CONFIG_MACH_XIAOMI_F9S) && !defined(CONFIG_MACH_XIAOMI_C3J) && !defined(CONFIG_MACH_LENOVO_D42A)
 	struct snd_soc_component *aux_comp;
 #endif
 	struct msm_asoc_mach_data *pdata =
@@ -5122,11 +5221,6 @@ static int msm_int_audrx_init(struct snd_soc_pcm_runtime *rtd)
 	snd_soc_dapm_ignore_suspend(dapm, "Analog Mic3");
 	snd_soc_dapm_ignore_suspend(dapm, "Analog Mic4");
 
-	snd_soc_dapm_ignore_suspend(dapm, "WSA_SPK1 OUT");
-	snd_soc_dapm_ignore_suspend(dapm, "WSA_SPK2 OUT");
-	snd_soc_dapm_ignore_suspend(dapm, "WSA AIF VI");
-	snd_soc_dapm_ignore_suspend(dapm, "VIINPUT_WSA");
-
 	snd_soc_dapm_sync(dapm);
 
 	/*
@@ -5135,7 +5229,7 @@ static int msm_int_audrx_init(struct snd_soc_pcm_runtime *rtd)
 	 */
 	dev_dbg(codec->dev, "%s: Number of aux devices: %d\n",
 		__func__, rtd->card->num_aux_devs);
-#if !defined (CONFIG_MACH_XIAOMI_F9S) && !defined (CONFIG_MACH_XIAOMI_C3J)
+#if !defined(CONFIG_MACH_XIAOMI_F9S) && !defined(CONFIG_MACH_XIAOMI_C3J) && !defined(CONFIG_MACH_LENOVO_D42A)
 	if (rtd->card->num_aux_devs &&
 	    !list_empty(&rtd->card->aux_comp_list)) {
 		list_for_each_entry(aux_comp, &rtd->card->aux_comp_list,
@@ -5205,7 +5299,7 @@ static void *def_wcd_mbhc_cal(void)
 		return NULL;
 
 #define S(X, Y) ((WCD_MBHC_CAL_PLUG_TYPE_PTR(wcd_mbhc_cal)->X) = (Y))
-#if defined (CONFIG_MACH_XIAOMI_F9S) || defined (CONFIG_MACH_XIAOMI_C3J)
+#if defined(CONFIG_MACH_XIAOMI_F9S) || defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 	S(v_hs_max, 1700);
 #else
 	S(v_hs_max, 1600);
@@ -5952,6 +6046,12 @@ clean_up:
 	if (ret < 0)
 		mi2s_intf_conf[index].ref_cnt--;
 	mutex_unlock(&mi2s_intf_conf[index].lock);
+	/* Enable fs18xx smart amplifier when PRI_MI2S playback starts */
+	if (ret == 0 && index == PRIM_MI2S &&
+	    substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
+		msm_sm6150_set_spkr_sd_gpio_state(pdata, true);
+		fsm_speaker_onn();
+	}
 err:
 	return ret;
 }
@@ -6006,6 +6106,12 @@ static void msm_mi2s_snd_shutdown(struct snd_pcm_substream *substream)
 #endif
 	}
 	mutex_unlock(&mi2s_intf_conf[index].lock);
+	/* Disable fs18xx smart amplifier when PRI_MI2S playback ends */
+	if (index == PRIM_MI2S &&
+	    substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
+		fsm_speaker_off();
+		msm_sm6150_set_spkr_sd_gpio_state(pdata, false);
+	}
 }
 
 static struct snd_soc_ops msm_mi2s_be_ops = {
@@ -6781,7 +6887,7 @@ static struct snd_soc_dai_link msm_int_compress_capture_dai[] = {
 	},
 };
 
-#ifndef CONFIG_MACH_XIAOMI_C3J
+#if !defined(CONFIG_MACH_XIAOMI_C3J) && !defined(CONFIG_MACH_LENOVO_D42A)
 static struct snd_soc_dai_link msm_bolero_fe_dai_links[] = {
 	{/* hw:x,37 */
 		.name = LPASS_BE_WSA_CDC_DMA_TX_0,
@@ -7976,7 +8082,7 @@ static struct snd_soc_dai_link msm_auxpcm_be_dai_links[] = {
 	},
 };
 
-#ifndef CONFIG_MACH_XIAOMI_C3J
+#if !defined(CONFIG_MACH_XIAOMI_C3J) && !defined(CONFIG_MACH_LENOVO_D42A)
 static struct snd_soc_dai_link msm_wsa_cdc_dma_be_dai_links[] = {
 	/* WSA CDC DMA Backend DAI Links */
 	{
@@ -8039,7 +8145,7 @@ static struct snd_soc_dai_link msm_rx_tx_cdc_dma_be_dai_links[] = {
 		.no_pcm = 1,
 		.dpcm_playback = 1,
 		.id = MSM_BACKEND_DAI_RX_CDC_DMA_RX_0,
-#ifdef CONFIG_MACH_XIAOMI_C3J
+#if defined(CONFIG_MACH_XIAOMI_C3J) || defined(CONFIG_MACH_LENOVO_D42A)
 		.init = &msm_int_audrx_init,
 #endif
 		.be_hw_params_fixup = msm_be_hw_params_fixup,
@@ -8140,7 +8246,7 @@ static struct snd_soc_dai_link msm_rx_tx_cdc_dma_be_dai_links[] = {
 static struct snd_soc_dai_link msm_sm6150_dai_links[
 			 ARRAY_SIZE(msm_common_dai_links) +
 			 ARRAY_SIZE(msm_tavil_fe_dai_links) +
-#ifndef CONFIG_MACH_XIAOMI_C3J
+#if !defined(CONFIG_MACH_XIAOMI_C3J) && !defined(CONFIG_MACH_LENOVO_D42A)
 			 ARRAY_SIZE(msm_bolero_fe_dai_links) +
 #endif
 			 ARRAY_SIZE(msm_tasha_fe_dai_links) +
@@ -8156,13 +8262,16 @@ static struct snd_soc_dai_link msm_sm6150_dai_links[
 			 ARRAY_SIZE(ext_disp_be_dai_link) +
 			 ARRAY_SIZE(msm_mi2s_be_dai_links) +
 			 ARRAY_SIZE(msm_auxpcm_be_dai_links) +
-#ifndef CONFIG_MACH_XIAOMI_C3J
+#if !defined(CONFIG_MACH_XIAOMI_C3J) && !defined(CONFIG_MACH_LENOVO_D42A)
 			 ARRAY_SIZE(msm_wsa_cdc_dma_be_dai_links) +
 #endif
 			 ARRAY_SIZE(msm_rx_tx_cdc_dma_be_dai_links)];
 
 static int msm_snd_card_tavil_late_probe(struct snd_soc_card *card)
 {
+#if defined(CONFIG_MACH_LENOVO_D42A)
+	return 0;
+#else
 	const char *be_dl_name = LPASS_BE_SLIMBUS_0_RX;
 	struct snd_soc_pcm_runtime *rtd;
 	int ret = 0;
@@ -8196,10 +8305,14 @@ err_hs_detect:
 err_mbhc_cal:
 err_pcm_runtime:
 	return ret;
+#endif
 }
 
 static int msm_snd_card_tasha_late_probe(struct snd_soc_card *card)
 {
+#if defined(CONFIG_MACH_LENOVO_D42A)
+	return 0;
+#else
 	const char *be_dl_name = LPASS_BE_SLIMBUS_0_RX;
 	struct snd_soc_pcm_runtime *rtd;
 	int ret = 0;
@@ -8233,6 +8346,7 @@ err_hs_detect:
 err_mbhc_cal:
 err_pcm_runtime:
 	return ret;
+#endif
 }
 
 static int msm_populate_dai_link_component_of_node(
@@ -8508,7 +8622,7 @@ static struct snd_soc_card *populate_snd_card_dailinks(struct device *dev)
 				sizeof(msm_tasha_fe_dai_links));
 			total_links +=
 				ARRAY_SIZE(msm_tasha_fe_dai_links);
-#ifndef CONFIG_MACH_XIAOMI_C3J
+#if !defined(CONFIG_MACH_XIAOMI_C3J) && !defined(CONFIG_MACH_LENOVO_D42A)
 		} else {
 			memcpy(msm_sm6150_dai_links + total_links,
 				msm_bolero_fe_dai_links,
@@ -8549,7 +8663,7 @@ static struct snd_soc_card *populate_snd_card_dailinks(struct device *dev)
 					sizeof(msm_tasha_be_dai_links));
 			total_links += ARRAY_SIZE(msm_tasha_be_dai_links);
 		} else {
-#ifndef CONFIG_MACH_XIAOMI_C3J
+#if !defined(CONFIG_MACH_XIAOMI_C3J) && !defined(CONFIG_MACH_LENOVO_D42A)
 			memcpy(msm_sm6150_dai_links + total_links,
 			       msm_wsa_cdc_dma_be_dai_links,
 			       sizeof(msm_wsa_cdc_dma_be_dai_links));
@@ -8602,7 +8716,13 @@ static struct snd_soc_card *populate_snd_card_dailinks(struct device *dev)
 			dev_dbg(dev, "%s: No DT match wcn btfm interface\n",
 				__func__);
 		} else {
-			if (wcn_btfm_intf) {
+			/* D42A: Skip WCN BT/FM SLIM DAI links.
+			 * btfmslim_slave codec never probes (slimbus3
+			 * not active on this device), causing the sound
+			 * card to defer indefinitely.
+			 */
+			if (wcn_btfm_intf && !of_machine_is_compatible(
+						"lenovo,p500-pvt1")) {
 				memcpy(msm_sm6150_dai_links + total_links,
 					msm_wcn_be_dai_links,
 					sizeof(msm_wcn_be_dai_links));
@@ -8769,9 +8889,9 @@ static int msm_init_aux_dev(struct platform_device *pdev,
 	struct device_node *wsa_of_node;
 	struct device_node *aux_codec_of_node;
 	u32 wsa_max_devs;
-	u32 wsa_dev_cnt;
+	int wsa_dev_cnt;
 	u32 codec_max_aux_devs = 0;
-	u32 codec_aux_dev_cnt = 0;
+	int codec_aux_dev_cnt = 0;
 	int i;
 	struct msm_wsa881x_dev_info *wsa881x_dev_info = NULL;
 	struct aux_codec_dev_info *aux_cdc_dev_info = NULL;
@@ -8792,10 +8912,19 @@ static int msm_init_aux_dev(struct platform_device *pdev,
 		goto codec_aux_dev;
 	}
 	if (wsa_max_devs == 0) {
-		dev_dbg(&pdev->dev,
-			 "%s: Max WSA devices is 0 for this target?\n",
-			 __func__);
-		goto codec_aux_dev;
+		wsa_dev_cnt = of_count_phandle_with_args(pdev->dev.of_node,
+						 "qcom,wsa-devs", NULL);
+		if (wsa_dev_cnt > 0) {
+			dev_warn(&pdev->dev,
+				 "%s: overriding zero wsa-max-devs with DT wsa-devs count %d\n",
+				 __func__, wsa_dev_cnt);
+			wsa_max_devs = 1;
+		} else {
+			dev_dbg(&pdev->dev,
+				 "%s: Max WSA devices is 0 for this target?\n",
+				 __func__);
+			goto codec_aux_dev;
+		}
 	}
 
 	/* Get count of WSA device phandles for this platform */
@@ -8818,7 +8947,7 @@ static int msm_init_aux_dev(struct platform_device *pdev,
 	 * WSA count. However, if it is less, then assign same value to
 	 * max count as well.
 	 */
-	if (wsa_dev_cnt < wsa_max_devs) {
+	if (wsa_dev_cnt < (int)wsa_max_devs) {
 		dev_dbg(&pdev->dev,
 			"%s: wsa_max_devs = %d cannot exceed wsa_dev_cnt = %d\n",
 			__func__, wsa_max_devs, wsa_dev_cnt);
@@ -9367,6 +9496,7 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
 					"qcom,quat-mi2s-gpios", 0);
 	pdata->mi2s_gpio_p[QUIN_MI2S] = of_parse_phandle(pdev->dev.of_node,
 					"qcom,quin-mi2s-gpios", 0);
+	msm_sm6150_init_spkr_sd_gpio_p(&pdev->dev, pdata);
 
 	/*
 	 * Parse US-Euro gpio info from DT. Report no error if us-euro

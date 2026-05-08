@@ -133,6 +133,10 @@ enum print_reason {
 #define HVDCP_CURRENT_UA		3000000
 #define TYPEC_HIGH_CURRENT_UA		3000000
 #endif
+#define POGO_CURRENT_UA			1500000
+#define PD_5V_CURRENT_UA		3000000
+#define PD_7V_CURRENT_UA		3000000
+#define PD_9V_CURRENT_UA		2000000
 #define TYPEC_DEFAULT_CURRENT_UA	900000
 #define TYPEC_MEDIUM_CURRENT_UA		1500000
 #define DCIN_ICL_MIN_UA			100000
@@ -527,6 +531,7 @@ struct smb_charger {
 	/* pd */
 	int			voltage_min_uv;
 	int			voltage_max_uv;
+	int			ext_pd_active;
 	int			pd_active;
 	bool			pd_hard_reset;
 	bool			pr_lock_in_progress;
@@ -568,6 +573,7 @@ struct smb_charger {
 	bool			use_extcon;
 	bool			otg_present;
 	bool			hvdcp_disable;
+	bool			use_le_charger;
 	int			hw_max_icl_ua;
 	int			auto_recharge_soc;
 	enum sink_src_mode	sink_src_mode;

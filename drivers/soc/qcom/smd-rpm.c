@@ -18,6 +18,7 @@
 #include <linux/io.h>
 #include <linux/interrupt.h>
 #include <linux/slab.h>
+#include <linux/suspend.h>
 
 #include <linux/rpmsg.h>
 #include <linux/soc/qcom/smd-rpm.h>
@@ -132,6 +133,14 @@ int qcom_rpm_smd_write(struct qcom_smd_rpm *rpm,
 	pkt->req.id = cpu_to_le32(id);
 	pkt->req.data_len = cpu_to_le32(count);
 	memcpy(pkt->payload, buf, count);
+
+	if (pm_suspend_target_state != PM_SUSPEND_ON)
+		dev_err(rpm->dev,
+			"suspend rpm write state=%d type=%c%c%c%c id=%u count=%zu\n",
+			state,
+			type & 0xff, (type >> 8) & 0xff,
+			(type >> 16) & 0xff, (type >> 24) & 0xff,
+			id, count);
 
 	ret = rpmsg_send(rpm->rpm_channel, pkt, size);
 	if (ret)

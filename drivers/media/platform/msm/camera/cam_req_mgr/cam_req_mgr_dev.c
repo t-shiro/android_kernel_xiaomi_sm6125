@@ -122,6 +122,7 @@ static int cam_req_mgr_open(struct file *filep)
 {
 	int rc;
 
+	CAM_INFO(CAM_CRM, "d42a crm open begin");
 	cam_req_mgr_rwsem_write_op(CAM_SUBDEV_LOCK);
 
 	mutex_lock(&g_dev.cam_lock);
@@ -148,6 +149,7 @@ static int cam_req_mgr_open(struct file *filep)
 		goto mem_mgr_init_fail;
 	}
 
+	CAM_INFO(CAM_CRM, "d42a crm open ready open_cnt=%u", g_dev.open_cnt);
 	mutex_unlock(&g_dev.cam_lock);
 	cam_req_mgr_rwsem_write_op(CAM_SUBDEV_UNLOCK);
 	return rc;

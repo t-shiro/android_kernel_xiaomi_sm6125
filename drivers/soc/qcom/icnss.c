@@ -1267,8 +1267,6 @@ static int icnss_driver_event_register_driver(void *data)
 	}
 
 	if (!test_bit(ICNSS_FW_READY, &penv->state)) {
-		icnss_pr_dbg("FW is not ready yet, state: 0x%lx\n",
-			     penv->state);
 		goto out;
 	}
 
@@ -2111,8 +2109,6 @@ int __icnss_register_driver(struct icnss_driver_ops *ops,
 		ret = -ENODEV;
 		goto out;
 	}
-
-	icnss_pr_dbg("Registering driver, state: 0x%lx\n", penv->state);
 
 	if (penv->ops) {
 		icnss_pr_err("Driver already registered\n");
@@ -4088,7 +4084,6 @@ static struct platform_driver icnss_driver = {
 		.pm = &icnss_pm_ops,
 		.owner = THIS_MODULE,
 		.of_match_table = icnss_dt_match,
-		.probe_type = PROBE_PREFER_ASYNCHRONOUS,
 	},
 };
 

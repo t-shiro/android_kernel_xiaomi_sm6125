@@ -28,6 +28,7 @@
 #include <linux/of_address.h>
 #include <linux/spinlock.h>
 #include <linux/string.h>
+#include <linux/suspend.h>
 #include <linux/device.h>
 #include <linux/notifier.h>
 #include <linux/slab.h>
@@ -120,6 +121,45 @@ struct qcom_smd_rpm priv_rpm;
 static ATOMIC_NOTIFIER_HEAD(msm_rpm_sleep_notifier);
 static bool standalone;
 static int probe_status = -EPROBE_DEFER;
+static int msm_rpm_flush_requests(bool print);
+static bool rpm_irq_wake_suppressed;
+static bool rpm_irq_wake_forced_off = true;
+
+static void rpm_log_irq_state(const char *tag)
+{
+	struct irq_data *irq_data;
+
+	if (!rpm)
+		return;
+
+	irq_data = irq_get_irq_data(rpm->irq);
+	pr_debug("suspend %s irq=%d wake_set=%d wake_armed=%d disabled=%d suppressed=%d target=%d\n",
+	       tag, rpm->irq,
+	       irq_data ? irqd_is_wakeup_set(irq_data) : -1,
+	       irq_data ? irqd_is_wakeup_armed(irq_data) : -1,
+	       irq_data ? irqd_irq_disabled(irq_data) : -1,
+	       rpm_irq_wake_suppressed,
+	       pm_suspend_target_state);
+}
+
+static int rpm_smd_pm_notifier(struct notifier_block *nb,
+			       unsigned long event, void *unused)
+{
+	int ret;
+
+	if (event != PM_SUSPEND_PREPARE || standalone || probe_status)
+		return NOTIFY_OK;
+
+	ret = msm_rpm_flush_requests(false);
+	if (ret)
+		pr_err("suspend prepare flush_ret=%d\n", ret);
+
+	return NOTIFY_OK;
+}
+
+static struct notifier_block rpm_smd_pm_nb = {
+	.notifier_call = rpm_smd_pm_notifier,
+};
 static void msm_rpm_process_ack(uint32_t msg_id, int errno);
 
 int msm_rpm_register_notifier(struct notifier_block *nb)
@@ -746,6 +786,12 @@ static int msm_rpm_flush_requests(bool print)
 
 		WARN_ON(ret != 0);
 		trace_rpm_smd_send_sleep_set(get_msg_id(s->buf), type, id);
+		if (print && pm_suspend_target_state != PM_SUSPEND_ON)
+			pr_info("suspend flush msg_id=%u type=%c%c%c%c id=%u len=%u ret=%d\n",
+				get_msg_id(s->buf),
+				type & 0xff, (type >> 8) & 0xff,
+				(type >> 16) & 0xff, (type >> 24) & 0xff,
+				id, get_req_len(s->buf), ret);
 
 		s->valid = false;
 		count++;
@@ -1491,11 +1537,49 @@ int msm_rpm_enter_sleep(bool print, const struct cpumask *cpumask)
 		return 0;
 
 
+	rpm_log_irq_state("enter_sleep_begin");
 	ret = smd_mask_receive_interrupt(true, cpumask);
+	if (ret)
+		pr_err("suspend enter_sleep mask_ret=%d\n", ret);
+	else if (print)
+		pr_info("suspend enter_sleep mask_ret=%d\n", ret);
 	if (!ret) {
+		if (!rpm_irq_wake_forced_off && !rpm_irq_wake_suppressed) {
+			ret = disable_irq_wake(rpm->irq);
+			if (ret)
+				pr_err("suspend enter_sleep disable_irq_wake_ret=%d\n", ret);
+			else if (print)
+				pr_info("suspend enter_sleep disable_irq_wake_ret=%d\n", ret);
+			if (ret) {
+				smd_mask_receive_interrupt(false, NULL);
+				rpm_log_irq_state("enter_sleep_disable_failed");
+				return ret;
+			}
+			rpm_irq_wake_suppressed = true;
+			rpm_log_irq_state("enter_sleep_after_disable");
+		}
 		ret = msm_rpm_flush_requests(print);
 		if (ret)
+			pr_err("suspend enter_sleep flush_ret=%d\n", ret);
+		else if (print)
+			pr_info("suspend enter_sleep flush_ret=%d\n", ret);
+		if (ret) {
+			if (rpm_irq_wake_suppressed) {
+				enable_irq_wake(rpm->irq);
+				rpm_irq_wake_suppressed = false;
+			}
 			smd_mask_receive_interrupt(false, NULL);
+			rpm_log_irq_state("enter_sleep_flush_failed");
+		} else {
+			smd_mask_receive_interrupt(false, NULL);
+			udelay(2000);
+			ret = smd_mask_receive_interrupt(true, cpumask);
+			if (ret)
+				pr_err("suspend enter_sleep drain_remask_ret=%d\n", ret);
+			else if (print)
+				pr_info("suspend enter_sleep drain_remask_ret=%d\n", ret);
+			rpm_log_irq_state("enter_sleep_end");
+		}
 	}
 	return ret;
 }
@@ -1511,7 +1595,15 @@ void msm_rpm_exit_sleep(void)
 	if (standalone)
 		return;
 
+	rpm_log_irq_state("exit_sleep_begin");
+	if (!rpm_irq_wake_forced_off && rpm_irq_wake_suppressed) {
+		enable_irq_wake(rpm->irq);
+		rpm_irq_wake_suppressed = false;
+		rpm_log_irq_state("exit_sleep_after_enable");
+	}
+
 	smd_mask_receive_interrupt(false, NULL);
+	rpm_log_irq_state("exit_sleep_end");
 }
 EXPORT_SYMBOL(msm_rpm_exit_sleep);
 
@@ -1535,6 +1627,11 @@ static int qcom_smd_rpm_callback(struct rpmsg_device *rpdev, void *ptr,
 	msg_id = msm_rpm_get_msg_id_from_ack(buf);
 	errno = msm_rpm_get_error_from_ack(buf);
 	elem = msm_rpm_get_entry_from_msg_id(msg_id);
+	if (errno)
+		dev_err(&rpdev->dev,
+			"suspend ack msg_id=%u errno=%d size=%d tracked=%d target=%d suppressed=%d\n",
+			msg_id, errno, size, !!elem, pm_suspend_target_state,
+			rpm_irq_wake_suppressed);
 
 	/*
 	 * It is applicable for sleep set requests
@@ -1605,9 +1702,24 @@ static int qcom_smd_rpm_probe(struct rpmsg_device *rpdev)
 	dev_set_drvdata(&rpdev->dev, rpm);
 	priv_rpm = *rpm;
 	rpm->irq = irq;
+	if (rpm_irq_wake_forced_off) {
+		/*
+		 * Keep the runtime kill-switch semantics, but do not touch wake
+		 * depth at probe time. On this target the IRQ starts non-wakeup
+		 * capable, so an unconditional disable triggers the unbalanced
+		 * wake warning before suspend handling even begins.
+		 */
+		rpm_log_irq_state("probe_forced_off");
+	}
 
 	mutex_init(&rpm->lock);
 	init_completion(&rpm->ack);
+	ret = register_pm_notifier(&rpm_smd_pm_nb);
+	if (ret) {
+		pr_err("register_pm_notifier failed: %d\n", ret);
+		probe_status = ret;
+		goto fail;
+	}
 
 skip_init:
 	probe_status = of_platform_populate(p, NULL, NULL, &rpdev->dev);
@@ -1620,6 +1732,8 @@ fail:
 
 static void qcom_smd_rpm_remove(struct rpmsg_device *rpdev)
 {
+	if (!standalone && !probe_status)
+		unregister_pm_notifier(&rpm_smd_pm_nb);
 	of_platform_depopulate(&rpdev->dev);
 }
 
@@ -1639,7 +1753,7 @@ static struct rpmsg_driver qcom_smd_rpm_driver = {
 	},
 };
 
-static int __init msm_rpm_driver_init(void)
+int __init msm_rpm_driver_init(void)
 {
 	unsigned int ret = 0;
 

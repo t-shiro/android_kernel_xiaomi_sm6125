@@ -14217,8 +14217,9 @@ hdd_open_adapters_for_mission_mode(struct hdd_context *hdd_ctx)
 	hdd_open_concurrent_interface(hdd_ctx);
 
 	status = hdd_open_p2p_interface(hdd_ctx);
-	if (status)
+	if (status) {
 		goto err_close_adapters;
+	}
 
 	/*
 	 * Create separate interface (wifi-aware0) for NAN. All NAN commands
@@ -15623,31 +15624,48 @@ static ssize_t wlan_hdd_state_ctrl_param_write(struct file *filp,
 						size_t count,
 						loff_t *f_pos)
 {
-	char buf[3];
+	char buf[4] = {0};
 	static const char wlan_off_str[] = "OFF";
 	static const char wlan_on_str[] = "ON";
 	int ret;
 	unsigned long rc;
 	struct hdd_context *hdd_ctx = cds_get_context(QDF_MODULE_ID_HDD);
 	bool turning_on = false;
+	size_t len;
 
-	if (copy_from_user(buf, user_buf, 3)) {
+	if (!count || count > sizeof(buf) - 1) {
+		pr_err("Invalid buffer length %zu\n", count);
+		return -EINVAL;
+	}
+
+	len = count;
+	if (copy_from_user(buf, user_buf, len)) {
 		pr_err("Failed to read buffer\n");
 		return -EINVAL;
 	}
 
-	if (strncmp(buf, wlan_off_str, strlen(wlan_off_str)) == 0) {
+	if (buf[len - 1] == '\0')
+		len--;
+
+	if (!len) {
+		pr_err("Empty value received from framework\n");
+		return -EINVAL;
+	}
+
+	buf[len] = '\0';
+
+	if (sysfs_streq(buf, wlan_off_str)) {
 		hdd_info("Wifi turning off from UI\n");
 		hdd_inform_wifi_off();
 		goto exit;
 	}
 
-	if (strncmp(buf, wlan_on_str, strlen(wlan_on_str)) == 0) {
+	if (sysfs_streq(buf, wlan_on_str)) {
 		hdd_info("Wifi Turning On from UI\n");
 		turning_on = true;
 	}
 
-	if (strncmp(buf, wlan_on_str, strlen(wlan_on_str)) != 0) {
+	if (!sysfs_streq(buf, wlan_on_str)) {
 		pr_err("Invalid value received from framework");
 		goto exit;
 	}
@@ -18180,4 +18198,3 @@ static const struct kernel_param_ops timer_multiplier_ops = {
 };
 
 module_param_cb(timer_multiplier, &timer_multiplier_ops, NULL, 0644);
-

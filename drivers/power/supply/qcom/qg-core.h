@@ -179,6 +179,9 @@ struct qpnp_qg {
 	struct iio_channel	*batt_therm_chan;
 	struct iio_channel	*batt_id_chan;
 
+	/* ntc missing params */
+	bool			batt_ntc_missing;
+
 	/* soc params */
 	int			catch_up_soc;
 	int			maint_soc;

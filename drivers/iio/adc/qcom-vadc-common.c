@@ -243,6 +243,83 @@ static const struct vadc_map_pt adcmap_batt_therm_100k_6125[] = {
 };
 
 /*
+ * Voltage to temperature table for a 10k/3440 battery thermistor on the
+ * 30k pull up path.
+ */
+static const struct vadc_map_pt adcmap_batt_therm_30k_pu_10k_ntc[] = {
+	{1674,	-400},
+	{1650,	-380},
+	{1624,	-360},
+	{1597,	-340},
+	{1567,	-320},
+	{1536,	-300},
+	{1503,	-280},
+	{1468,	-260},
+	{1431,	-240},
+	{1393,	-220},
+	{1353,	-200},
+	{1312,	-180},
+	{1270,	-160},
+	{1227,	-140},
+	{1183,	-120},
+	{1139,	-100},
+	{1094,	-80},
+	{1050,	-60},
+	{1005,	-40},
+	{961,	-20},
+	{918,	0},
+	{875,	20},
+	{833,	40},
+	{792,	60},
+	{752,	80},
+	{713,	100},
+	{676,	120},
+	{640,	140},
+	{606,	160},
+	{573,	180},
+	{541,	200},
+	{511,	220},
+	{483,	240},
+	{455,	260},
+	{430,	280},
+	{405,	300},
+	{382,	320},
+	{360,	340},
+	{339,	360},
+	{320,	380},
+	{302,	400},
+	{285,	420},
+	{268,	440},
+	{253,	460},
+	{239,	480},
+	{225,	500},
+	{213,	520},
+	{201,	540},
+	{190,	560},
+	{179,	580},
+	{169,	600},
+	{160,	620},
+	{151,	640},
+	{143,	660},
+	{135,	680},
+	{128,	700},
+	{121,	720},
+	{115,	740},
+	{109,	760},
+	{103,	780},
+	{98,	800},
+	{93,	820},
+	{89,	840},
+	{84,	860},
+	{80,	880},
+	{76,	900},
+	{72,	920},
+	{69,	940},
+	{66,	960},
+	{62,	980},
+};
+
+/*
  * Voltage to temperature table for 30k pull up for bat_therm with
  * Alium.
  */
@@ -565,6 +642,13 @@ static const struct lut_table lut_table_100[] = {
 	{adcmap_batt_therm_100k_6125, ARRAY_SIZE(adcmap_batt_therm_100k_6125)},
 };
 
+static const struct lut_table lut_table_30_pu_10k_ntc[] = {
+	{adcmap_batt_therm_30k_pu_10k_ntc,
+	 ARRAY_SIZE(adcmap_batt_therm_30k_pu_10k_ntc)},
+	{adcmap_batt_therm_30k_pu_10k_ntc,
+	 ARRAY_SIZE(adcmap_batt_therm_30k_pu_10k_ntc)},
+};
+
 static const struct lut_table lut_table_400[] = {
 	{adcmap_batt_therm_400k, ARRAY_SIZE(adcmap_batt_therm_400k)},
 	{adcmap_batt_therm_400k_6125, ARRAY_SIZE(adcmap_batt_therm_400k_6125)},
@@ -832,6 +916,42 @@ static int qcom_vadc_scale_hw_calib_batt_therm_30(
 	return 0;
 }
 
+static int qcom_vadc_scale_hw_calib_batt_therm_30_pu_10k_ntc(
+				const struct vadc_prescale_ratio *prescale,
+				const struct adc_data *data,
+				unsigned int lut_index,
+				u16 adc_code, int *result_mdec)
+{
+	s64 voltage = 0, result = 0, adc_vdd_ref_mv = 1875;
+	int ret;
+	u32 size;
+	const struct vadc_map_pt *lut;
+
+	if (lut_index >= ARRAY_SIZE(lut_table_30_pu_10k_ntc)) {
+		pr_err("LUT index out of range\n");
+		return -EINVAL;
+	}
+	if (adc_code > VADC5_MAX_CODE)
+		adc_code = 0;
+
+	/* (ADC code * vref_vadc (1.875V)) / full_scale_code */
+	voltage = (s64) adc_code * adc_vdd_ref_mv * 1000;
+	voltage = div64_s64(voltage, (data->full_scale_code_volt
+								* 1000));
+
+	lut = lut_table_30_pu_10k_ntc[lut_index].table;
+	size = lut_table_30_pu_10k_ntc[lut_index].tablesize;
+
+	ret = qcom_vadc_map_voltage_temp(lut, size, voltage, &result);
+
+	if (ret)
+		return ret;
+
+	*result_mdec = result;
+
+	return 0;
+}
+
 static int qcom_vadc_scale_hw_calib_batt_therm_400(
 				const struct vadc_prescale_ratio *prescale,
 				const struct adc_data *data,
@@ -1060,6 +1180,10 @@ int qcom_vadc_hw_scale(enum vadc_scale_fn_type scaletype,
 	case SCALE_HW_CALIB_BATT_THERM_400K:
 		return qcom_vadc_scale_hw_calib_batt_therm_400(prescale,
 					data, lut_index, adc_code, result);
+	case SCALE_HW_CALIB_BATT_THERM_30K_PU_10K_NTC:
+		return qcom_vadc_scale_hw_calib_batt_therm_30_pu_10k_ntc(
+					prescale, data, lut_index,
+					adc_code, result);
 	case SCALE_HW_CALIB_PMIC_THERM:
 		return qcom_vadc_scale_hw_calib_die_temp(prescale, data,
 						adc_code, result);

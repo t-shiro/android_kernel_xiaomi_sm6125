@@ -611,6 +611,12 @@ config CHARGER_RT9455
 	help
 	  Say Y to enable support for Richtek RT9455 battery charger.
 
+config LE_CHARGER
+	tristate "Lenovo charger feature support"
+	default y
+	help
+	  Lenovo charger feature support, such as usb ovp, pogo pin etc.
+
 source "drivers/power/supply/qcom/Kconfig"
 
 endif # POWER_SUPPLY

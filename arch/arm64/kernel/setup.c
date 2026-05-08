@@ -44,6 +44,7 @@
 #include <linux/sched/task.h>
 #include <linux/mm.h>
 #include <linux/libfdt.h>
+#include <linux/d42a_stage.h>
 
 #include <asm/acpi.h>
 #include <asm/fixmap.h>
@@ -293,7 +294,6 @@ static void __init setup_machine_fdt(phys_addr_t dt_phys)
 			cpu_relax();
 	}
 
-	/* Early fixups are done, map the FDT as read-only now */
 	fixmap_remap_fdt(dt_phys, &size, PAGE_KERNEL_RO);
 
 	machine_name = arch_read_machine_name();
@@ -349,6 +349,9 @@ void __init __weak init_random_pool(void) { }
 
 void __init setup_arch(char **cmdline_p)
 {
+	/* D42A: stage marker (tripwire only, no retained writes) */
+
+	d42a_stage_write(D42A_STAGE_SETUP_ARCH_EARLY);
 	pr_info("Boot CPU: AArch64 Processor [%08x]\n", read_cpuid_id());
 
 	sprintf(init_utsname()->machine, UTS_MACHINE);
@@ -363,6 +366,7 @@ void __init setup_arch(char **cmdline_p)
 	early_ioremap_init();
 
 	setup_machine_fdt(__fdt_pointer);
+	d42a_stage_write(D42A_STAGE_SETUP_MACHINE_FDT);
 
 	/*
 	 * Initialise the static keys early as they may be enabled by the
@@ -388,6 +392,7 @@ void __init setup_arch(char **cmdline_p)
 	arm64_memblock_init();
 
 	paging_init();
+	d42a_stage_write(D42A_STAGE_PAGING_INIT);
 
 	acpi_table_upgrade();
 

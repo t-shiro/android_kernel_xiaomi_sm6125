@@ -1040,8 +1040,6 @@ void icnss_handle_rejuvenate(struct icnss_priv *priv)
 static void fw_ready_ind_cb(struct qmi_handle *qmi, struct sockaddr_qrtr *sq,
 			    struct qmi_txn *txn, const void *data)
 {
-	icnss_pr_dbg("Received FW Ready Indication\n");
-
 	if (!txn) {
 		pr_err("spurious indication\n");
 		return;
@@ -1219,9 +1217,6 @@ static int wlfw_new_server(struct qmi_handle *qmi,
 {
 	struct icnss_priv *priv = container_of(qmi, struct icnss_priv, qmi);
 	struct icnss_event_server_arrive_data *event_data;
-
-	icnss_pr_dbg("WLFW server arrive: node %u port %u\n",
-		     service->node, service->port);
 
 	if (test_bit(ICNSS_MODEM_SHUTDOWN, &priv->state)) {
 		icnss_pr_dbg("WLFW server arrive: Modem is down");

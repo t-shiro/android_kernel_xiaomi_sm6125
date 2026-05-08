@@ -1949,6 +1949,7 @@ static long fastrpc_ioctl(struct file *file, unsigned int ioctl_num,
 			goto bail;
 		break;
 	case FASTRPC_IOCTL_CONTROL:
+	case FASTRPC_IOCTL_CONTROL_NEW:
 		K_COPY_FROM_USER(err, 0, &p.cp, param,
 				sizeof(p.cp));
 		if (err)

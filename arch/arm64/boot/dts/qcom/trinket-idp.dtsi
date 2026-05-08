@@ -18,6 +18,18 @@
 #include <dt-bindings/clock/qcom,gcc-trinket.h>
 #include "trinket-camera-sensor-idp.dtsi"
 
+&dai_sen_auxpcm {
+	status = "disabled";
+};
+
+&tdm_sen_rx {
+	status = "disabled";
+};
+
+&tdm_sen_tx {
+	status = "disabled";
+};
+
 &qupv3_se1_i2c {
 	status = "ok";
 	#include "smb1355.dtsi"
@@ -26,8 +38,7 @@
 &soc {
 	mtp_batterydata: qcom,battery-data {
 		qcom,batt-id-range-pct = <15>;
-		#include "qg-batterydata-ascent-3450mah.dtsi"
-		#include "qg-batterydata-mlp356477-2800mah.dtsi"
+		#include "LC_ATL_P500_5000mAH_PMI632_averaged_MasterSlave_Jun9th2020.dtsi"
 	};
 };
 
@@ -80,6 +91,7 @@
 	nq@28 {
 		compatible = "qcom,nq-nci";
 		reg = <0x28>;
+		status = "disabled";
 		qcom,nq-irq = <&tlmm 85 0x00>;
 		qcom,nq-ven = <&tlmm 83 0x00>;
 		qcom,nq-firm = <&tlmm 84 0x00>;
@@ -92,6 +104,11 @@
 				&nfc_clk_req_active>;
 		pinctrl-1 = <&nfc_int_suspend &nfc_enable_suspend
 				&nfc_clk_req_suspend>;
+	};
+	sgm@36 {
+		compatible = "sgm-led";
+		reg = <0x36>;
+		i2c-pull-up;
 	};
 };
 
@@ -128,14 +145,14 @@
 	pinctrl-0 = <&sdc2_clk_on  &sdc2_cmd_on &sdc2_data_on &sdc2_cd_on>;
 	pinctrl-1 = <&sdc2_clk_off &sdc2_cmd_off &sdc2_data_off &sdc2_cd_off>;
 
-	cd-gpios = <&tlmm 98 GPIO_ACTIVE_LOW>;
+	cd-gpios = <&tlmm 98 GPIO_ACTIVE_HIGH>;
 
 	status = "ok";
 };
 
 &pmi632_qg {
 	qcom,battery-data = <&mtp_batterydata>;
-	qcom,qg-iterm-ma = <100>;
+	qcom,qg-iterm-ma = <300>;
 	qcom,hold-soc-while-full;
 	qcom,linearize-soc;
 	qcom,qg-use-s7-ocv;
@@ -157,8 +174,15 @@
 	qcom,hw-connector-mitigation;
 	qcom,connector-internal-pull-kohm = <100>;
 	qcom,float-option = <1>;
-	qcom,thermal-mitigation = <3000000 2500000
-			2000000 1500000 1000000 500000>;
+	qcom,thermal-mitigation = <35000 3200000 3000000
+		2800000 2500000 2000000
+		1500000 1000000 500000>;
+	qcom,chg-term-src = <1>;
+	qcom,chg-term-current-ma = <(-260)>; /* termination charging current,unit:ma */
+	qcom,hvdcp-disable;
+	smb5_vbus: qcom,smb5-vbus {
+		regulator-name = "smb5-vbus";
+	};
 };
 
 &usb0 {
@@ -193,29 +217,18 @@
 	};
 };
 
-&pm6125_gpios {
-	key_vol_up {
-		key_vol_up_default: key_vol_up_default {
-			pins = "gpio5";
-			function = "normal";
-			input-enable;
-			bias-pull-up;
-			power-source = <0>;
-		};
-	};
-};
-
 &soc {
 	gpio_keys {
 		compatible = "gpio-keys";
-		label = "gpio-keys";
+		input-name = "gpio-keys";
 
-		pinctrl-names = "default";
-		pinctrl-0 = <&key_vol_up_default>;
+		pinctrl-names = "tlmm_gpio_key_active","tlmm_gpio_key_suspend";
+		pinctrl-0 = <&p500_gpio_key_active>;
+		pinctrl-1 = <&p500_gpio_key_suspend>;
 
 		vol_up {
 			label = "volume_up";
-			gpios = <&pm6125_gpios 5 GPIO_ACTIVE_LOW>;
+			gpios = <&tlmm 124 GPIO_ACTIVE_LOW>;
 			linux,input-type = <1>;
 			linux,code = <KEY_VOLUMEUP>;
 			linux,can-disable;
@@ -338,10 +351,21 @@
 	qcom,platform-reset-gpio = <&tlmm 90 0>;
 	qcom,platform-bklight-en-gpio = <&pmi632_gpios 6 0>;
 };
+&dsi_hx82790_boe_fhd_video {
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply_no_labibb>;
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_ext";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <3276>;
+	qcom,platform-pwr-gpio = <&tlmm 127 0>;
+	qcom,ocp2130-enp-gpio = <&tlmm 8 0>;
+	qcom,ocp2130-enn-gpio = <&tlmm 9 0>;
+	qcom,platform-reset-gpio = <&tlmm 90 0>;
+	qcom,platform-bklight-en-gpio = <&pmi632_gpios 6 0>;
+};
 
 &qupv3_se2_i2c {
 	status = "okay";
-	qcom,i2c-touch-active="synaptics,tcm-i2c";
+	qcom,i2c-touch-active="focaltech,fts";
 
 	synaptics_tcm@20 {
 		compatible = "synaptics,tcm-i2c";
@@ -362,6 +386,7 @@
 		synaptics,power-delay-ms = <200>;
 		synaptics,ubl-i2c-addr = <0x20>;
 		synaptics,y-flip;
+		status = "disabled";
 	};
 
 	himax_ts@48 {
@@ -379,5 +404,436 @@
 		himax,irq-gpio = <&tlmm 88 0x00>;
 		himax,rst-gpio = <&tlmm 87 0x00>;
 		report_type = <1>;
+		status = "disabled";
 	};
+
+	focaltech@38{
+		compatible = "focaltech,fts";
+		reg = <0x38>;  
+		interrupt-parent = <&tlmm>;
+		interrupts = <88 0x02>;
+		focaltech,en-gpio = <&tlmm 70 0>;
+		focaltech,reset-gpio = <&tlmm 123 0x01>; 
+		focaltech,irq-gpio = <&tlmm 88 0x02>; 
+		focaltech,max-touch-number = <10>;
+		focaltech,display-coords =  <0 0 1200 1920>;
+
+		pinctrl-names = "pmx_ts_active","pmx_ts_suspend","pmx_ts_release";
+		pinctrl-0 = <&ts_int_active &ts_reset_active>;
+		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
+		pinctrl-2 = <&ts_release>;
+
+		/*
+		focaltech,have-key;
+		focaltech,key-number = <3>;
+		focaltech,keys = <139 102 158>; 
+		focaltech,key-x-coords = <200 600 800>;
+		focaltech,key-y-coords = <2000 2000 2000>; 
+		*/
+	};
+};
+
+&qupv3_se1_i2c {
+	type_c_port0@4e {
+		compatible = "richtek,rt1711";
+		reg = <0x4e>;
+		rt1711,irq_pin = <&tlmm 132 0x00>;
+		status = "disabled";
+
+		pinctrl-names = "rt1711_int_default";
+		pinctrl-0 = <&rt1711_int_default>;
+
+		rt-dual,supported_modes = <0>; /* 0: dfp/ufp, 1: dfp, 2: ufp */
+		rt-tcpc,name = "type_c_port0"; /* tcpc_device's name */
+		rt-tcpc,role_def = <3>; /* 0: SNK Only, 1: SRC Only, 2: DRP, 3: Try.SRC, 4: Try.SNK */
+		rt-tcpc,rp_level = <0>; /* 0: Default, 1: 1.5, 2: 3.0 */
+		rt-tcpc,vconn_supply  = <1>;  /* 0: Never, 1: Always, 2: EMarkOnly, 3: StartOnly */
+		rt-tcpc,notifier_supply_num = <1>; /* the number of notifier supply */
+		pd-data {
+			pd,vid = <0x29cf>;
+			pd,pid = <0x5081>;
+			pd,source-cap-ext = <0x171129cf 0x00000000 0x00000102 0x00000000 0x00000000 0x02000000>;
+			pd,mfrs = "RichtekTCPC";
+
+			/*
+			 *	VSAFE5V = 0, MAX_POWER = 1, CUSTOM = 2,
+			 *	MAX_POWER_LV = 0x21, MAX_POWER_LVIC = 0x31
+			 *	MAX_POWER_HV = 0x41, MAX_POWER_HVIC = 0x51
+			 */
+				pd,charging_policy= <0>;
+
+			/*
+			 * Fixed 5V, 500 mA <0x00019032>
+			 * Fixed 5V, 1A <0x00019064>
+			 * Fixed 5V, 2A <0x000190c8>
+			 * Fixed 5V, 3A <0x0001912c>
+			 * Fixed 9V, 500 mA <0x0002d032>
+			 * Fixed 9V, 1A <0x0002d064>
+			 * Fixed 9V, 2A <0x0002d0c8>
+			 * Fixed 9V, 3A <0x0002d12c>
+			 * Variable 5-9V, 1A <0x8642d064>
+			 * Variable 5-9V, 2A <0x8642d0c8>
+			 * Variable 5-9V, 3A <0x8642d12c>
+			 * PPS 3V~5.9V, 3A <0xC0761E3C>
+			 */
+				pd,source-pdo-size = <1>;
+				pd,source-pdo-data = <0x00019064>; /* 5V, 1000 mA */
+				pd,sink-pdo-size = <3>;
+				pd,sink-pdo-data = <0x0001912c 0x0002312c 0x0002d0c8>;   /* 5V3A, 7V3A, 9V2A */
+
+			/*
+			 * No DP, host + device
+			 *	pd,id-vdo-size = <3>;
+					pd,id-vdo-data = <0xd00029cf 0x0 0x00010000>;
+			 * With DP
+			 *	pd,id-vdo-size = <4>;
+					pd,id-vdo-data = <0xec0029cf 0x0 0x00010000 0x11000001>;
+			 */
+
+				pd,id-vdo-size = <3>;
+				pd,id-vdo-data = <0xd00029cf 0x0 0x00010000>;
+
+			bat,nr = <1>;
+			pd,country_nr = <0>;
+
+			bat-info0 {
+				bat,vid = <0x29cf>;
+				bat,pid = <0x1711>;
+				bat,mfrs = "bat1";
+				bat,design_cap = <3000>;
+			};
+
+			//bat-info1 {
+			//	bat,vid = <0x8abc>;
+			//	bat,pid = <0x5234>;
+			//	bat,mfrs = "bat2";
+			//	bat,design_cap = <4000>;
+			//};
+
+			//country0 {
+			//	pd,country_code = <0x5457>;
+			//	pd,country_len = <2>; /* max len = 26 */
+			//	pd,country_data = <0xff 0xff>;
+			//};
+
+			//country1 {
+			//	pd,country_code = <0x5553>;
+			//	pd,country_len = <3>; /* max len = 26 */
+			//	pd,country_data = <0xf1 0xf2 0xf3>;
+			//};
+		};
+
+		dpm_caps {
+			local_dr_power;
+			local_dr_data;
+			//local_ext_power;
+			local_usb_comm;
+			//local_usb_suspend;
+			//local_high_cap;
+			//local_give_back;
+			local_no_suspend;
+			local_vconn_supply;
+
+			//attemp_discover_cable_dfp;
+			attemp_enter_dp_mode;
+			attemp_discover_cable;
+			attemp_discover_id;
+			/* 0: disable, 1: prefer_snk, 2: prefer_src */
+			pr_check = <0>;
+			//pr_reject_as_source;
+			//pr_reject_as_sink;
+			pr_check_gp_source;
+			//pr_check_gp_sink;
+
+			/* 0: disable, 1: prefer_ufp, 2: prefer_dfp */
+			dr_check = <0>;
+			//dr_reject_as_dfp;
+			//dr_reject_as_ufp;
+		};
+		displayport {
+			/* connection type = "both", "ufp_d", "dfp_d" */
+			1st_connection = "dfp_d";
+			2nd_connection = "dfp_d";
+			signal,dp_v13;
+			//signal,dp_gen2;
+			usbr20_not_used;
+			typec,receptacle;
+			ufp_d {
+				//pin_assignment,mode_a;
+				//pin_assignment,mode_b;
+				//pin_assignment,mode_c;
+				//pin_assignment,mode_d;
+				//pin_assignment,mode_e;
+			};
+			dfp_d {
+				/* Only support mode C & D */
+				//pin_assignment,mode_a;
+				//pin_assignment,mode_b;
+				pin_assignment,mode_c;
+				pin_assignment,mode_d;
+				pin_assignment,mode_e;
+				pin_assignment,mode_f;
+			};
+		};
+	};
+};
+
+&qupv3_se7_i2c {
+	type_c_port0@4e {
+		compatible = "richtek,rt1711";
+		reg = <0x4e>;
+		rt1711,irq_pin = <&tlmm 132 0x00>;
+		status = "disabled";
+
+		pinctrl-names = "rt1711_int_default";
+		pinctrl-0 = <&rt1711_int_default>;
+
+		rt-dual,supported_modes = <0>; /* 0: dfp/ufp, 1: dfp, 2: ufp */
+		rt-tcpc,name = "type_c_port0"; /* tcpc_device's name */
+		rt-tcpc,role_def = <3>; /* 0: SNK Only, 1: SRC Only, 2: DRP, 3: Try.SRC, 4: Try.SNK */
+		rt-tcpc,rp_level = <0>; /* 0: Default, 1: 1.5, 2: 3.0 */
+		rt-tcpc,vconn_supply  = <1>;  /* 0: Never, 1: Always, 2: EMarkOnly, 3: StartOnly */
+		rt-tcpc,notifier_supply_num = <1>; /* the number of notifier supply */
+		pd-data {
+			pd,vid = <0x29cf>;
+			pd,pid = <0x5081>;
+			pd,source-cap-ext = <0x171129cf 0x00000000 0x00000102 0x00000000 0x00000000 0x02000000>;
+			pd,mfrs = "RichtekTCPC";
+
+			/*
+			 *	VSAFE5V = 0, MAX_POWER = 1, CUSTOM = 2,
+			 *	MAX_POWER_LV = 0x21, MAX_POWER_LVIC = 0x31
+			 *	MAX_POWER_HV = 0x41, MAX_POWER_HVIC = 0x51
+			 */
+				pd,charging_policy= <0>;
+
+			/*
+			 * Fixed 5V, 500 mA <0x00019032>
+			 * Fixed 5V, 1A <0x00019064>
+			 * Fixed 5V, 2A <0x000190c8>
+			 * Fixed 5V, 3A <0x0001912c>
+			 * Fixed 9V, 500 mA <0x0002d032>
+			 * Fixed 9V, 1A <0x0002d064>
+			 * Fixed 9V, 2A <0x0002d0c8>
+			 * Fixed 9V, 3A <0x0002d12c>
+			 * Variable 5-9V, 1A <0x8642d064>
+			 * Variable 5-9V, 2A <0x8642d0c8>
+			 * Variable 5-9V, 3A <0x8642d12c>
+			 * PPS 3V~5.9V, 3A <0xC0761E3C>
+			 */
+				pd,source-pdo-size = <1>;
+				pd,source-pdo-data = <0x00019064>; /* 5V, 1000 mA */
+				pd,sink-pdo-size = <3>;
+				pd,sink-pdo-data = <0x0001912c 0x0002312c 0x0002d0c8>;   /* 5V3A, 7V3A, 9V2A */
+
+			/*
+			 * No DP, host + device
+			 *	pd,id-vdo-size = <3>;
+					pd,id-vdo-data = <0xd00029cf 0x0 0x00010000>;
+			 * With DP
+			 *	pd,id-vdo-size = <4>;
+					pd,id-vdo-data = <0xec0029cf 0x0 0x00010000 0x11000001>;
+			 */
+
+				pd,id-vdo-size = <3>;
+				pd,id-vdo-data = <0xd00029cf 0x0 0x00010000>;
+
+			bat,nr = <1>;
+			pd,country_nr = <0>;
+
+			bat-info0 {
+				bat,vid = <0x29cf>;
+				bat,pid = <0x1711>;
+				bat,mfrs = "bat1";
+				bat,design_cap = <3000>;
+			};
+
+			//bat-info1 {
+			//	bat,vid = <0x8abc>;
+			//	bat,pid = <0x5234>;
+			//	bat,mfrs = "bat2";
+			//	bat,design_cap = <4000>;
+			//};
+
+			//country0 {
+			//	pd,country_code = <0x5457>;
+			//	pd,country_len = <2>; /* max len = 26 */
+			//	pd,country_data = <0xff 0xff>;
+			//};
+
+			//country1 {
+			//	pd,country_code = <0x5553>;
+			//	pd,country_len = <3>; /* max len = 26 */
+			//	pd,country_data = <0xf1 0xf2 0xf3>;
+			//};
+		};
+
+		dpm_caps {
+			local_dr_power;
+			local_dr_data;
+			//local_ext_power;
+			local_usb_comm;
+			//local_usb_suspend;
+			//local_high_cap;
+			//local_give_back;
+			local_no_suspend;
+			local_vconn_supply;
+
+			//attemp_discover_cable_dfp;
+			attemp_enter_dp_mode;
+			attemp_discover_cable;
+			attemp_discover_id;
+			/* 0: disable, 1: prefer_snk, 2: prefer_src */
+			pr_check = <0>;
+			//pr_reject_as_source;
+			//pr_reject_as_sink;
+			pr_check_gp_source;
+			//pr_check_gp_sink;
+
+			/* 0: disable, 1: prefer_ufp, 2: prefer_dfp */
+			dr_check = <0>;
+			//dr_reject_as_dfp;
+			//dr_reject_as_ufp;
+		};
+		displayport {
+			/* connection type = "both", "ufp_d", "dfp_d" */
+			1st_connection = "dfp_d";
+			2nd_connection = "dfp_d";
+			signal,dp_v13;
+			//signal,dp_gen2;
+			usbr20_not_used;
+			typec,receptacle;
+			ufp_d {
+				//pin_assignment,mode_a;
+				//pin_assignment,mode_b;
+				//pin_assignment,mode_c;
+				//pin_assignment,mode_d;
+				//pin_assignment,mode_e;
+			};
+			dfp_d {
+				/* Only support mode C & D */
+				//pin_assignment,mode_a;
+				//pin_assignment,mode_b;
+				pin_assignment,mode_c;
+				pin_assignment,mode_d;
+				pin_assignment,mode_e;
+				pin_assignment,mode_f;
+			};
+		};
+	};
+};
+
+&soc {
+	le_charger: le_charger {
+		compatible = "le,le_charger";
+
+		pinctrl-names = "le_sw_default";
+		pinctrl-0 = <&le_sw_int_default &le_sw_usb_en_low &le_sw_otg_disable &le_sw_pogo_en_low>;
+
+		le,usb-ovp-int = <&tlmm 81 0x00>;
+		le,usb-ovp-en = <&tlmm 82 0x00>;
+		le,usb-ovp-sel = <&tlmm 83 0x00>;
+		le,usb-en = <&tlmm 117 0x00>;
+		le,usb-int = <&tlmm 95 0x00>;
+		le,otg-en = <&tlmm 125 0x00>;
+		le,pogo-en = <&tlmm 94 0x00>;
+		le,pogo-int = <&tlmm 97 0x00>;
+		le,typec-protect = <&tlmm 47 0x00>;
+		le,pogo-protect = <&tlmm 65 0x00>;
+
+		io-channels = <&pm6125_vadc ADC_AMUX_THM2_PU2
+					&pmi632_vadc ADC_GPIO1_PU2>;
+		io-channel-names = "typec_temp_adc", "pogo_temp_adc";
+
+		vbus-supply = <&smb5_vbus>;
+		status = "okay";
+	};
+};
+
+&tlmm {
+	hall_int_pin{
+		hall_int_active:hall_int_active {
+			mux {
+				pins = "gpio85";
+				function = "gpio";
+			};
+			config{
+				pins = "gpio85";
+				drive-strength = <6>;
+				bias-pull-up;
+			};
+		};
+		hall_int_suspend: hall_int_suspend {
+			mux {
+				pins = "gpio85";
+				function = "gpio";
+			};
+			config{
+				pins = "gpio85";
+				drive-strength = <6>;
+				bias-pull-up;
+			};
+                };
+        };
+};
+
+&soc {
+	hall_switch {
+		status = "ok";
+		compatible = "hall-switch";
+		pinctrl-names = "hall_active","hall_suspend";
+		pinctrl-0 = <&hall_int_active>;
+		pinctrl-1 = <&hall_int_suspend>;
+		vdd-io-supply= <&pm6125_l9>;
+		interrupt-names = "hall_irq";
+		hall,irq-gpio = <&tlmm 85 0x0>;
+	};
+};
+
+&tlmm {
+	capsense_sar_gpio_pins: capsense_sar_gpio_pins {
+		mux {
+			pins = "gpio126";
+			function =  "gpio";
+		};
+		config {
+			pins = "gpio126";
+			num-grp-pins = <1>;
+			drive-strength = <2>;
+			bias-pull-up;
+		};
+	};
+};
+
+&qupv3_se3_i2c {
+	status = "ok";
+	abov_sar@20 {
+		status = "ok";
+		compatible = "abov,abov_sar_mmi_overlay";
+		reg = <0x20>;
+		cap_svdd-supply =<&pm6125_l9>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <126 0x2>;
+		gpios = <&tlmm 126 0x2>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&capsense_sar_gpio_pins>;
+		reg_array_len = <0x03>;
+		reg_array_val = <0x07 0x00 0x08 0x1F 0xFB 0x01>;
+		cap,use_channel_ch0 = <0x00>;
+		cap,use_channel_ch1 = <0x01>;
+		cap,use_channel_ch2 = <0x02>;
+		ch0_name = "capsense_prx";  /* input event name，can be named by user*/
+		ch1_name = "capsense_drx";  /* input event name，can be named by user*/
+		ch2_name = "capsense_wifi"; /* input event name，can be named by user*/
+		label = "AbovCapSense";
+		cap,channel_number = <0x03>;
+	};
+};
+
+&pm8008_8 {
+	status = "disabled";
+};
+
+&pm8008_9 {
+	status = "disabled";
 };

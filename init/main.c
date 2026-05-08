@@ -13,8 +13,11 @@
 
 #include <linux/types.h>
 #include <linux/extable.h>
+#include <linux/arm-smccc.h>
 #include <linux/module.h>
 #include <linux/proc_fs.h>
+#include <linux/fs.h>
+#include <linux/kdev_t.h>
 #include <linux/binfmts.h>
 #include <linux/kernel.h>
 #include <linux/syscalls.h>
@@ -22,6 +25,7 @@
 #include <linux/string.h>
 #include <linux/ctype.h>
 #include <linux/delay.h>
+#include <linux/errno.h>
 #include <linux/ioport.h>
 #include <linux/init.h>
 #include <linux/initrd.h>
@@ -88,6 +92,8 @@
 #include <linux/io.h>
 #include <linux/cache.h>
 #include <linux/rodata_test.h>
+#include <linux/d42a_stage.h>
+#include <uapi/linux/psci.h>
 
 #include <asm/io.h>
 #include <asm/setup.h>
@@ -488,21 +494,21 @@ void __init __weak thread_stack_cache_init(void)
 }
 #endif
 
+void __init __weak mem_encrypt_init(void) { }
+
 /* Report memory auto-initialization states for this boot. */
 static void __init report_meminit(void)
 {
 	const char *stack;
 
-	if (IS_ENABLED(CONFIG_INIT_STACK_ALL_PATTERN))
-		stack = "all(pattern)";
-	else if (IS_ENABLED(CONFIG_INIT_STACK_ALL_ZERO))
-		stack = "all(zero)";
+	if (IS_ENABLED(CONFIG_INIT_STACK_ALL))
+		stack = "all";
 	else if (IS_ENABLED(CONFIG_GCC_PLUGIN_STRUCTLEAK_BYREF_ALL))
-		stack = "byref_all(zero)";
+		stack = "byref_all";
 	else if (IS_ENABLED(CONFIG_GCC_PLUGIN_STRUCTLEAK_BYREF))
-		stack = "byref(zero)";
+		stack = "byref";
 	else if (IS_ENABLED(CONFIG_GCC_PLUGIN_STRUCTLEAK_USER))
-		stack = "__user(zero)";
+		stack = "__user";
 	else
 		stack = "off";
 
@@ -518,6 +524,7 @@ static void __init report_meminit(void)
  */
 static void __init mm_init(void)
 {
+	d42a_stage_write(D42A_STAGE_MM_INIT);
 	/*
 	 * page_ext requires contiguous pages,
 	 * bigger than MAX_ORDER unless SPARSEMEM.
@@ -535,18 +542,10 @@ static void __init mm_init(void)
 	pti_init();
 }
 
-#ifdef CONFIG_MACH_XIAOMI_C3J
-int fpsensor = 1;
-int lct_hardwareid = 0;  /* if board id is 2, it`s new board for imx582 */
-#endif
-
 asmlinkage __visible void __init start_kernel(void)
 {
 	char *command_line;
 	char *after_dashes;
-#ifdef CONFIG_MACH_XIAOMI_C3J
-	char *p = NULL;
-#endif
 
 	set_task_stack_end_magic(&init_task);
 	smp_setup_processor_id();
@@ -565,6 +564,14 @@ asmlinkage __visible void __init start_kernel(void)
 	page_address_init();
 	pr_notice("%s", linux_banner);
 	setup_arch(&command_line);
+	d42a_stage_write(D42A_STAGE_START_KERNEL_POST_ARCH);
+	/*
+	 * Set up the the initial canary and entropy after arch
+	 * and after adding latent and command line entropy.
+	 */
+	add_latent_entropy();
+	add_device_randomness(command_line, strlen(command_line));
+	boot_init_stack_canary();
 	mm_init_cpumask(&init_mm);
 	setup_command_line(command_line);
 	setup_nr_cpu_ids();
@@ -576,29 +583,6 @@ asmlinkage __visible void __init start_kernel(void)
 	page_alloc_init();
 
 	pr_notice("Kernel command line: %s\n", boot_command_line);
-
-#ifdef CONFIG_MACH_XIAOMI_C3J
-	p = NULL;
-	p = strstr(command_line, "androidboot.fpsensor=fpc");
-	if (p) {
-		fpsensor = 1; /* fpc fingerprint */
-		printk("I am fpc fingerprint");
-	} else {
-		fpsensor = 2; /* goodix fingerprint */
-		printk("I am goodix fingerprint");
-	}
-
-	p = NULL;
-	p = strstr(command_line, "androidboot.hwversion=2");
-	if (p) {
-		lct_hardwareid = 2;
-		printk("I am new board for imx582 camera");
-	} else {
-		lct_hardwareid = 0;
-		printk("I am old board for imx582 camera");
-	}
-#endif
-
 	/* parameters may set static keys */
 	jump_label_init();
 	parse_early_param();
@@ -665,17 +649,6 @@ asmlinkage __visible void __init start_kernel(void)
 	softirq_init();
 	timekeeping_init();
 	time_init();
-
-	/*
-	 * For best initial stack canary entropy, prepare it after:
-	 * - setup_arch() for any UEFI RNG entropy and boot cmdline access
-	 * - timekeeping_init() for ktime entropy used in random_init()
-	 * - time_init() for making random_get_entropy() work on some platforms
-	 * - random_init() to initialize the RNG from from early entropy sources
-	 */
-	random_init(command_line);
-	boot_init_stack_canary();
-
 	sched_clock_postinit();
 	printk_safe_init();
 	perf_event_init();
@@ -706,6 +679,14 @@ asmlinkage __visible void __init start_kernel(void)
 	 */
 	locking_selftest();
 
+	/*
+	 * This needs to be called before any devices perform DMA
+	 * operations that might use the SWIOTLB bounce buffers. It will
+	 * mark the bounce buffers as decrypted so that their usage will
+	 * not cause "plain-text" data to be decrypted when accessed.
+	 */
+	mem_encrypt_init();
+
 #ifdef CONFIG_BLK_DEV_INITRD
 	if (initrd_start && !initrd_below_start_ok &&
 	    page_to_pfn(virt_to_page((void *)initrd_start)) < min_low_pfn) {
@@ -722,9 +703,6 @@ asmlinkage __visible void __init start_kernel(void)
 	if (late_time_init)
 		late_time_init();
 	calibrate_delay();
-
-	arch_cpu_finalize_init();
-
 	pidmap_init();
 	anon_vma_init();
 	acpi_early_init();
@@ -749,7 +727,6 @@ asmlinkage __visible void __init start_kernel(void)
 	cgroup_init();
 	taskstats_init_early();
 	delayacct_init();
-
 
 	acpi_subsystem_init();
 	arch_post_acpi_subsys_init();
@@ -804,7 +781,7 @@ static int __init initcall_blacklist(char *str)
 		}
 	} while (str_entry);
 
-	return 1;
+	return 0;
 }
 
 static bool __init_or_module initcall_blacklisted(initcall_t fn)
@@ -1020,9 +997,7 @@ static noinline void __init kernel_init_freeable(void);
 bool rodata_enabled __ro_after_init = true;
 static int __init set_debug_rodata(char *str)
 {
-	if (strtobool(str, &rodata_enabled))
-		pr_warn("Invalid option string for rodata: '%s'\n", str);
-	return 1;
+	return strtobool(str, &rodata_enabled);
 }
 __setup("rodata=", set_debug_rodata);
 #endif
@@ -1059,6 +1034,7 @@ static int __ref kernel_init(void *unused)
 	kernel_init_freeable();
 	/* need to finish all async __init code before freeing the memory */
 	async_synchronize_full();
+
 	ftrace_free_init_mem();
 	free_initmem();
 	mark_readonly();
@@ -1078,11 +1054,30 @@ static int __ref kernel_init(void *unused)
 	}
 #endif
 	if (ramdisk_execute_command) {
+		d42a_stage_write(D42A_STAGE_PRE_RUN_INIT);
 		ret = run_init_process(ramdisk_execute_command);
 		if (!ret)
 			return 0;
+		d42a_stage_write(D42A_STAGE_RUN_INIT_FAILED);
+		switch (ret) {
+		case -EACCES:
+			d42a_stage_write(D42A_STAGE_RUN_INIT_EACCES);
+			break;
+		case -ENOEXEC:
+			d42a_stage_write(D42A_STAGE_RUN_INIT_ENOEXEC);
+			break;
+		case -ENOENT:
+			d42a_stage_write(D42A_STAGE_RUN_INIT_ENOENT);
+			break;
+		default:
+			d42a_stage_write(D42A_STAGE_RUN_INIT_OTHER_ERR);
+			break;
+		}
+		d42a_stage_write_retained_late(D42A_STAGE_RUN_INIT_FAILED, ret);
 		pr_err("Failed to execute %s (error %d)\n",
 		       ramdisk_execute_command, ret);
+		panic("Failed to execute %s (error %d)",
+		      ramdisk_execute_command, ret);
 	}
 
 	/*
@@ -1123,7 +1118,7 @@ static noinline void __init kernel_init_freeable(void)
 	 */
 	set_mems_allowed(node_states[N_MEMORY]);
 
-	cad_pid = get_pid(task_pid(current));
+	cad_pid = task_pid(current);
 
 	smp_prepare_cpus(setup_max_cpus);
 
@@ -1142,10 +1137,12 @@ static noinline void __init kernel_init_freeable(void)
 	page_ext_init();
 
 	do_basic_setup();
+	d42a_stage_write(D42A_STAGE_DO_BASIC_SETUP_DONE);
 
 	/* Open the /dev/console on the rootfs, this should never fail */
 	if (sys_open((const char __user *) "/dev/console", O_RDWR, 0) < 0)
 		pr_err("Warning: unable to open an initial console.\n");
+	d42a_stage_write(D42A_STAGE_CONSOLE_OPENED);
 
 	(void) sys_dup(0);
 	(void) sys_dup(0);
@@ -1159,6 +1156,7 @@ static noinline void __init kernel_init_freeable(void)
 
 	if (sys_access((const char __user *) ramdisk_execute_command, 0) != 0) {
 		ramdisk_execute_command = NULL;
+		d42a_stage_write(D42A_STAGE_PREPARE_NAMESPACE);
 		prepare_namespace();
 	}
 	launch_early_services();
